@@ -19,6 +19,7 @@ import type { Canvas } from '@kiosko/sdk';
 import { moonPhase, type SunTimes, type Weather } from '@loksly/weather-astro';
 import { createCanvas } from './canvas.ts';
 import { type Layer, type LayerCache, flatten } from './layers.ts';
+import { loadCanvas, saveCanvas } from './store.ts';
 import { COATS, EXTENT, type Pose, backCat, boxGhost, boxSleeper, collarFor, frontCat, hiss, knead, laptop, pairHeart, schrodinger, sleepCat } from './cat.ts';
 import { drawCabinet, SHELF_W } from './cabinet.ts';
 import { DURATION, LONG_MEETING_MS, WINDY_KMH, branchOf, ease, isRain, isSnow, isStorm, poseAt, redraws, releaseTag, repoBirthday, sshHost, type Gesture, type Placement, type Surroundings } from './anim.ts';
@@ -129,6 +130,10 @@ class Lru<V> {
   get size() {
     return this.map.size;
   }
+  clear(): void {
+    this.map.clear();
+    this.misses = 0;
+  }
   values(): IterableIterator<V> {
     return this.map.values();
   }
@@ -149,6 +154,11 @@ const gestureSprites = new Lru<Sprite>(24);
 const layers = new Lru<Layer>(16);
 const rooms = new Lru<Canvas>(4);
 const vignettes = new Lru<Canvas>(4);
+
+/** For the tests: forget every cat and room painted, as a new thread would start. */
+export function forgetCaches(): void {
+  for (const c of [sprites, gestureSprites, layers, rooms, vignettes] as Lru<unknown>[]) c.clear();
+}
 
 let layered = true;
 /** For the tests: paint the poses of the gestures whole, without the layers. */
@@ -277,8 +287,12 @@ function sprite(a: Actor, k: number, pose: Pose | undefined, light: Light, flavo
   // What the drawing is, before the light, the haze and the pose.
   const drawing = [a.pose, a.coats.join(','), a.records.map((r) => `${r.provider}:${seedOf(r)}`).join(','), s.toFixed(3), variant, flavor, words.fragile].join('|');
   const key = [drawing, fog.toFixed(3), `${light.level}${light.side}`, blur, rest ? '' : JSON.stringify(pose), layered ? '' : 'whole'].join('|');
-  return (rest && !variant ? sprites : gestureSprites).get(key, () => {
+  const still = rest && !variant;
+  return (still ? sprites : gestureSprites).get(key, () => {
     const { w, h, ox, oy } = spriteBox(a, k);
+    // A still cat another thread already painted (see store.ts).
+    const kept = still ? loadCanvas(`cat|${key}`, w, h) : null;
+    if (kept) return { canvas: kept, ox, oy };
     const canvas = createCanvas(w, h);
     const o = canvas.getContext('2d');
     o.translate(ox, oy);
@@ -293,7 +307,9 @@ function sprite(a: Actor, k: number, pose: Pose | undefined, light: Light, flavo
       o.fillStyle = `rgba(42,49,68,${fog})`;
       o.fillRect(0, 0, w, h);
     }
-    return { canvas: flatten(canvas, blur), ox, oy };
+    const flat = flatten(canvas, blur);
+    if (still) saveCanvas(`cat|${key}`, flat);
+    return { canvas: flat, ox, oy };
   });
 }
 
@@ -587,12 +603,17 @@ export function skyOf(now: number, weather: Weather | null | undefined, sun: Sun
 /** The whole room painted for a `v` view, cached while the sky doesn't change. */
 export function roomCanvas(v: RoomView, height: number, sky: Sky, room: RoomName, words: Words): Canvas {
   const width = Math.ceil(v.RW * v.k);
-  return rooms.get(`${width}x${height}|${room}|${skyKey(sky)}|${words.notOnFriday}`, () => {
+  const key = `${width}x${height}|${v.k}|${v.RW}|${room}|${skyKey(sky)}|${words.notOnFriday}`;
+  return rooms.get(key, () => {
+    const kept = loadCanvas(`room|${key}`, width, height);
+    if (kept) return kept;
     const rc = createCanvas(width, height);
     const r = rc.getContext('2d');
     r.scale(v.k, v.k);
     paintRoom(r, v.RW, DESIGN_H, sky, room, words.notOnFriday);
-    return flatten(rc);
+    const flat = flatten(rc);
+    saveCanvas(`room|${key}`, flat);
+    return flat;
   });
 }
 

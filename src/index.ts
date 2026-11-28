@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import { definePlugin, defineInterlude, defineWidget, t, type AnimationFrame, type Location, type Localized } from '@kiosko/sdk';
 import { sunTimes, type SunTimes, type Weather } from '@loksly/weather-astro';
 import { useCanvas } from './canvas.ts';
+import { useStore } from './store.ts';
+import { VERSION } from './version.ts';
 import { DUEL_FPS, planDuel, prerenderDuel } from './duel-egg.ts';
 import { ROOMS, type RoomName } from './room.ts';
 import { FORCED_KINDS, MOVE_SECONDS, candidates, gestureAt, placements, planGesture, significantMove, type GestureKind, type Placement } from './anim.ts';
@@ -241,6 +243,8 @@ export const room = defineWidget({
   render(g, ctx) {
     const { box, now, options, sources } = ctx;
     useCanvas(ctx.canvas);
+    // The cats and rooms painted, kept for the next thread (only in RAM: not where the cache falls back to the disk).
+    useStore(ctx.cacheDir !== ctx.dataDir ? ctx.cacheDir : '');
     const weather = sources['weather/current'] as Weather | undefined;
     const width = Math.max(1, Math.round(box.w)), height = Math.max(1, Math.round(box.h));
     const input: SceneInput = {
@@ -279,6 +283,8 @@ export const duel = defineInterlude({
   fps: DUEL_FPS,
   async prepare(ctx) {
     useCanvas(ctx.canvas);
+    // The cats and rooms painted, kept for the next thread (only in RAM: not where the cache falls back to the disk).
+    useStore(ctx.cacheDir !== ctx.dataDir ? ctx.cacheDir : '');
     const weather = ctx.sources['weather/current'] as Weather | undefined;
     const words = wordsFor(ctx);
     const plan = planDuel(filterProjects(sessionsOf(ctx.sources), ctx.options.projects), ctx.now, words, zombieMsOf(ctx.sources));
@@ -293,7 +299,7 @@ export const duel = defineInterlude({
 export default definePlugin({
   id: 'cats',
   name: { en: 'Cats room', es: 'Habitación de gatos', de: 'Katzenzimmer', 'zh-Hant': '貓咪房間', 'zh-Hans': '猫咪房间' },
-  version: '0.2.3',
+  version: VERSION,
   languages: ['en', 'es', 'de', 'zh-Hant', 'zh-Hans'],
   sdk: '^0.2.0',
   permissions: { exec: ['git'] },
