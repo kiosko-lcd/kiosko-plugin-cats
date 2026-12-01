@@ -9,6 +9,11 @@ gesture is asked every 15-40 s at most, at 12 fps, and new data cancels it
 (a permission request, for example) and the room is repainted at once. The
 screen's *max fps* caps the rate.
 
+The same room on several screens gestures together (Kiosko 0.2.22 and
+later): the same cat does the same thing at the same moment, on Kiosko on
+other machines too when their clocks are synced. A walk starts together
+when the screens see the change in the same half second.
+
 Not here yet: the console game (needs the platformer of the agents plugin),
 the fireman (the heat tower is another tile), the week's LEGO trophies on the
 cabinet and the reactions to RAM, quota and network.

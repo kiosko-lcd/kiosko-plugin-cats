@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { registerFonts } from '@kiosko/core';
+import { AnimationScheduler, registerFonts, syncKey, type Animatable } from '@kiosko/core';
 import { createBaseContext, DEFAULT_WORKDAY } from '@kiosko/sdk';
+import { rng } from '@loksly/lcd-canvas-kit';
 import { useCanvas } from './canvas.ts';
 import { DURATION, FORCED_KINDS } from './anim.ts';
 import { animationOf, demoSessions, demoWeather, room } from './index.ts';
@@ -106,4 +107,72 @@ test('animation: a set built to the end becomes a trophy, one cut short or anoth
   const list = JSON.parse(readFileSync(join(dir, 'trophies.json'), 'utf8')) as { id: string }[];
   assert.equal(list.length, 1);
   assert.ok(list[0]!.id.length > 0);
+});
+
+test('animation: the room asks Kiosko to play its gestures together on every screen', () => {
+  assert.equal(room.animationSync, true);
+});
+
+test('animation: what it picks depends on rnd, now and the sessions alone: no Math.random, nothing kept from one question to the next', () => {
+  const random = Math.random;
+  Math.random = () => {
+    throw new Error('Math.random in animation');
+  };
+  try {
+    const [a, b, c, d] = sessions as [SessionView, SessionView, SessionView, SessionView];
+    const walkPrev = { prev: { data: undefined, sources: { 'agents/sessions': { sessions: [a, b, c, d], zombieMs: 15 * MIN } } } };
+    const walked = [{ ...b, state: 'active' as const }, a, c, d];
+    for (let i = 0; i < 40; i++) {
+      const now = T0 + i * 37_000;
+      const first = ask('idle', sessions, { now }, rng(i));
+      // Another screen asks in between, about another room and another moment.
+      ask('idle', sessions.slice(1), { now: now + 5_000 }, rng(i + 1000));
+      ask('data', walked, { ...walkPrev, now: now + 1 });
+      assert.deepEqual(ask('idle', sessions, { now }, rng(i)), first);
+      assert.deepEqual(ask('data', walked, { ...walkPrev, now }), ask('data', walked, { ...walkPrev, now }));
+    }
+  } finally {
+    Math.random = random;
+  }
+});
+
+test('animation: two screens showing the room, under Kiosko\'s synchronized scheduler, do the same gesture at the same moment', () => {
+  const sources = { 'agents/sessions': { sessions, zombieMs: 15 * MIN }, 'weather/current': demoWeather(T0) };
+  /** The room as one screen's runtime sees it (its own instance), asked as Kiosko asks it. */
+  const shown = (instanceId: string): Animatable => ({
+    tileId: 'tile',
+    instanceId,
+    type: 'cats/room',
+    def: room,
+    sync: syncKey('cats/room', options),
+    data: undefined,
+    sources,
+    ended: () => undefined,
+    ask: (trigger, rnd, prev, at) => room.animation!({ trigger, box, rnd, options: { ...options } as never, data: undefined, sources, now: at ?? T0, working: true, workday: DEFAULT_WORKDAY, ...(prev ? { prev } : {}) } as never),
+  });
+  /** What a screen plays over ten minutes: it ticks every 250 ms from `from`, and is busy while a gesture plays. */
+  const plays = (rnd: number, from: number, id: string) => {
+    const s = new AnimationScheduler(() => rnd);
+    const w = shown(id);
+    const out: { at: number | undefined; plan: unknown }[] = [];
+    let busyUntil = -Infinity;
+    let playing = false;
+    for (let t = from; t < T0 + 10 * MIN; t += 250) {
+      if (t < busyUntil) continue;
+      if (playing) s.ended(w.instanceId, t, w);
+      const [due] = s.next([w], t, 12);
+      playing = !!due;
+      if (!due) continue;
+      out.push({ at: due.at, plan: due.play.plan });
+      busyUntil = due.at! + ((due.play.frames - 1) / due.play.fps) * 1000 + (due.play.hold?.ms ?? 0);
+    }
+    return out;
+  };
+  // Different random numbers, a different first sight and ticks out of step: only the clock is shared.
+  const one = plays(0.2, T0, 'screen-1');
+  const two = plays(0.8, T0 + 3_130, 'screen-2');
+  const later = two.length ? one.filter((x) => x.at! >= two[0]!.at!) : [];
+  assert.ok(later.length >= 10, `gestures every 15-40 s (${later.length})`);
+  assert.deepEqual(two, later);
+  assert.ok(new Set(later.map((x) => JSON.stringify((x.plan as { params: unknown }).params))).size > 3, 'not the same gesture every time');
 });
