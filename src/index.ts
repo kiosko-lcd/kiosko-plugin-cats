@@ -219,6 +219,9 @@ export const room = defineWidget({
   // A gesture now and then (a blink, a tail, a yawn…) and a walk when a cat changes spot.
   animationGap: { minMs: 15_000, maxMs: 40_000 },
   animationCooldownMs: 10_000,
+  // The same room on several screens: the same cat does the same at the same moment, since what it picks
+  // depends on rnd, now and the sessions alone (Kiosko 0.2.22; older ones ignore it).
+  animationSync: true,
   animation({ trigger, box, options, sources, now, location, prev, rnd }) {
     const width = Math.max(1, Math.round(box.w)), height = Math.max(1, Math.round(box.h));
     const weather = sources['weather/current'] as Weather | undefined;

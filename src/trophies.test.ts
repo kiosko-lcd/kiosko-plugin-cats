@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { addTrophy, loadTrophies, thisWeek } from './trophies.ts';
+import { SAME_BUILD_MS, addTrophy, loadTrophies, thisWeek } from './trophies.ts';
 
 const DAY = 86_400_000;
 const THU = new Date(2026, 9, 8, 12, 0).getTime();
@@ -23,4 +23,16 @@ test('trophies: noted in a file, those older than two weeks forgotten, a broken 
   const list = addTrophy(path, 'halcon', THU);
   assert.deepEqual(list.map((t) => t.id), ['taj', 'halcon']);
   assert.deepEqual(loadTrophies(path).map((t) => t.id), ['taj', 'halcon']);
+});
+
+test('trophies: the same set noted again within a couple of minutes is the same build, seen on another screen', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trofeos-'));
+  const path = join(dir, 'trophies.json');
+  addTrophy(path, 'taj', THU);
+  addTrophy(path, 'taj', THU + 900);
+  addTrophy(path, 'halcon', THU + 1000);
+  assert.deepEqual(loadTrophies(path).map((t) => t.id), ['taj', 'halcon']);
+  // Built again later: another trophy.
+  addTrophy(path, 'taj', THU + SAME_BUILD_MS);
+  assert.deepEqual(loadTrophies(path).map((t) => t.id), ['taj', 'halcon', 'taj']);
 });
