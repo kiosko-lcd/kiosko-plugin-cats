@@ -29,9 +29,16 @@ export function loadTrophies(path: string): Trophy[] {
   }
 }
 
+/**
+ * The same set noted this close is the same build: the room on another
+ * screen built it together with this one (`animationSync`).
+ */
+export const SAME_BUILD_MS = 2 * 60_000;
+
 /** Notes one and forgets those of more than two weeks ago. Writes at once (rename). */
 export function addTrophy(path: string, id: string, now: number): Trophy[] {
   const keep = loadTrophies(path).filter((t) => t.at >= weekStart(now) - 7 * 86_400_000);
+  if (keep.some((t) => t.id === id && Math.abs(now - t.at) < SAME_BUILD_MS)) return keep;
   const list = [...keep, { id, at: now }];
   writeFileSync(`${path}.tmp`, JSON.stringify(list), 'utf8');
   renameSync(`${path}.tmp`, path);
