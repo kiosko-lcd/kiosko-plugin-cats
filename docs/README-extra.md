@@ -64,6 +64,28 @@ How it is made, and what it costs:
   3-4 % of one core and 320-340 MB of Kiosko's memory, the 2D one 2.6 %
   and 311 MB (Kiosko alone, 0.3 % and 269 MB).
 
+The light through the window: a patch on the floor with the shape of the
+window and its bars, where the real sun puts it (its height and bearing at
+the place in Settings, NOAA's equations; without a place, a sun that crosses
+the south): long and slanting one way in the morning, short at noon, the
+other way in the afternoon; warm and soft at sunrise and sunset, white at
+noon; faint and diffuse with clouds, rain or fog; at night, with a clear sky
+and a moon near full, a faint blue one. The cats in it are lit by it and
+cast their shadow its way. Option `window`: where the window looks
+(automatic: towards the equator). The room is deep and its window small:
+the patch keeps the sun's order in a readable form (its slant halved, its
+length stretched), not a measurement.
+
+| | |
+|---|---|
+| ![Morning](room3d-sun-morning.png) | ![Noon](room3d-sun-noon.png) |
+| ![Evening](room3d-sun-evening.png) | ![Overcast](room3d-sun-cloudy.png) |
+
+The light changes slowly: it is drawn again when the sun has moved 2°
+(every few minutes), over the floor already rendered (about 45 ms at
+1920×462; the cats in it, when it has moved 6°, about 150 ms), never in a
+still frame.
+
 Sizes: from 160×160 up. On a narrow panel it shows the cat that matters and
 counts the rest, as the 2D room does when cropped. On a few-colour theme
 (`ink`) the light has nothing to say: it paints the 2D drawings instead.

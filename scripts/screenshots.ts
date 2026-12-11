@@ -18,7 +18,7 @@ import core from '@kiosko/plugin-core';
 import plugin, { cameraPlan } from '../src/index.ts';
 import { candidates, planGesture, type GestureKind } from '../src/anim.ts';
 import { sceneLayout } from '../src/scene.ts';
-import { demoSessions } from '../src/index.ts';
+import { demoSessions, demoWeather } from '../src/index.ts';
 
 const now = Date.parse('2026-11-05T10:42:00');
 const out = process.env.OUT ?? new URL('../docs/', import.meta.url).pathname;
@@ -28,8 +28,8 @@ registry.add(core);
 registry.add(plugin);
 
 const only = process.env.SHOTS;
-// file, width, height, locale, theme, options, hour
-const shots: [string, number, number, string, string, Record<string, unknown>, number?][] = [
+// file, width, height, locale, theme, options, hour, weather code (the sample's otherwise)
+const shots: [string, number, number, string, string, Record<string, unknown>, number?, number?][] = [
   ['room3d.png', 1920, 462, 'en', 'midnight', { room: 'estudio' }],
   ['room3d-bar.png', 1920, 462, 'es', 'midnight', { room: 'cabana' }],
   ['room3d-night.png', 1920, 462, 'es', 'midnight', { room: 'atico' }, 22.5],
@@ -38,12 +38,19 @@ const shots: [string, number, number, string, string, Record<string, unknown>, n
   ['room3d-small.png', 320, 240, 'es', 'midnight', { room: 'cocina' }],
   ['room3d-esp32.png', 172, 320, 'es', 'midnight', { room: 'estudio' }],
   ['room3d-ink.png', 1280, 308, 'en', 'ink', { room: 'estudio' }],
+  // The light through the window (facing south, in the sample's Madrid, a November day).
+  ['room3d-sun-morning.png', 1920, 462, 'es', 'midnight', { room: 'estudio' }, 9.6, 0],
+  ['room3d-sun-noon.png', 1920, 462, 'es', 'midnight', { room: 'estudio' }, 13, 0],
+  ['room3d-sun-evening.png', 1920, 462, 'es', 'midnight', { room: 'estudio' }, 16.2, 0],
+  ['room3d-sun-cloudy.png', 1920, 462, 'es', 'midnight', { room: 'estudio' }, 13, 3],
 ];
-for (const [file, width, height, locale, themeId, options, hour] of shots) {
+for (const [file, width, height, locale, themeId, options, hour, code] of shots) {
   if (only && !file.startsWith(only)) continue;
   const at = hour === undefined ? now : now - (10.7 - hour) * 3_600_000;
   const cfg = normalize({ locale, theme: themeId });
-  const r = composeWidget({ cfg, registry, theme: themeById(themeId), type: 'cats/room3d', width, height, now: at, options });
+  // The sample's sessions at that hour, and its weather with another sky if asked.
+  const sources = code === undefined ? undefined : { 'agents/sessions': { sessions: demoSessions(at, locale), zombieMs: 15 * 60_000 }, 'weather/current': { ...demoWeather(at), code } };
+  const r = composeWidget({ cfg, registry, theme: themeById(themeId), type: 'cats/room3d', width, height, now: at, options, ...(sources ? { sources } : {}) });
   writeFileSync(join(out, file), r.canvas.toBuffer('image/png'));
   console.log(join(out, file));
 }

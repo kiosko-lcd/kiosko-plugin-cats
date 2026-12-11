@@ -603,6 +603,7 @@
           "column": "none",
           "shelf": true,
           "swapSidesMs": 3600000,
+          "window": "auto",
           "camera": "rare"
         },
         "x-ui": {},
@@ -1032,6 +1033,104 @@
             },
             "type": "integer",
             "minimum": 60000
+          },
+          "window": {
+            "title": "The window faces",
+            "description": "Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).",
+            "default": "auto",
+            "x-ui": {
+              "label": {
+                "en": "The window faces",
+                "es": "La ventana da al",
+                "de": "Das Fenster zeigt nach",
+                "zh-Hant": "窗戶朝向",
+                "zh-Hans": "窗户朝向"
+              },
+              "help": {
+                "en": "Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).",
+                "es": "Por dónde entra el sol: con la posición real del sol en el lugar de Ajustes, la luz en el suelo se inclina hacia un lado por la mañana y hacia el otro por la tarde. Automático: hacia el ecuador (al sur en el hemisferio norte).",
+                "de": "Woher die Sonne hereinkommt: Nach dem echten Sonnenstand am Ort aus den Einstellungen neigt sich der Lichtfleck auf dem Boden morgens zur einen und nachmittags zur anderen Seite. Automatisch: zum Äquator hin (im Norden nach Süden).",
+                "zh-Hant": "陽光從哪裡照進來：依照「設定」中地點的真實太陽位置，地板上的光斑早上斜向一邊，下午斜向另一邊。自動：朝向赤道（北半球朝南）。",
+                "zh-Hans": "阳光从哪里照进来：按照“设置”中地点的真实太阳位置，地板上的光斑上午斜向一边，下午斜向另一边。自动：朝向赤道（北半球朝南）。"
+              },
+              "labels": {
+                "auto": {
+                  "en": "Automatic",
+                  "es": "Automático",
+                  "de": "Automatisch",
+                  "zh-Hant": "自動",
+                  "zh-Hans": "自动"
+                },
+                "n": {
+                  "en": "North",
+                  "es": "Norte",
+                  "de": "Norden",
+                  "zh-Hant": "北",
+                  "zh-Hans": "北"
+                },
+                "ne": {
+                  "en": "Northeast",
+                  "es": "Noreste",
+                  "de": "Nordosten",
+                  "zh-Hant": "東北",
+                  "zh-Hans": "东北"
+                },
+                "e": {
+                  "en": "East",
+                  "es": "Este",
+                  "de": "Osten",
+                  "zh-Hant": "東",
+                  "zh-Hans": "东"
+                },
+                "se": {
+                  "en": "Southeast",
+                  "es": "Sureste",
+                  "de": "Südosten",
+                  "zh-Hant": "東南",
+                  "zh-Hans": "东南"
+                },
+                "s": {
+                  "en": "South",
+                  "es": "Sur",
+                  "de": "Süden",
+                  "zh-Hant": "南",
+                  "zh-Hans": "南"
+                },
+                "sw": {
+                  "en": "Southwest",
+                  "es": "Suroeste",
+                  "de": "Südwesten",
+                  "zh-Hant": "西南",
+                  "zh-Hans": "西南"
+                },
+                "w": {
+                  "en": "West",
+                  "es": "Oeste",
+                  "de": "Westen",
+                  "zh-Hant": "西",
+                  "zh-Hans": "西"
+                },
+                "nw": {
+                  "en": "Northwest",
+                  "es": "Noroeste",
+                  "de": "Nordwesten",
+                  "zh-Hant": "西北",
+                  "zh-Hans": "西北"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "auto",
+              "n",
+              "ne",
+              "e",
+              "se",
+              "s",
+              "sw",
+              "w",
+              "nw"
+            ]
           },
           "camera": {
             "title": "Camera moves",
