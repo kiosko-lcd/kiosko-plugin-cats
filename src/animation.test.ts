@@ -31,6 +31,15 @@ function ask(trigger: 'idle' | 'data', sessions: SessionView[], extra: Record<st
 // Long-waiting sessions so that more than the blinks are candidates.
 const sessions = demoSessions(T0).map((s) => ({ ...s, since: T0 - 90 * MIN }));
 
+test('animation: the camera takes a turn only in the 3D view, and only when it moves', () => {
+  // The first seconds of a ten-minute period: the camera's moment.
+  const now = Math.floor(T0 / (10 * MIN)) * 10 * MIN + 2_000;
+  assert.equal(ask('idle', sessions, { now, options: { ...options, view: '3d', camera: 'often' } })?.id, 'camera');
+  assert.notEqual(ask('idle', sessions, { now, options: { ...options, view: '2d', camera: 'often' } })?.id, 'camera', '2D: a gesture');
+  assert.notEqual(ask('idle', sessions, { now, options: { ...options, view: '3d', camera: 'off' } })?.id, 'camera', 'camera off');
+  assert.notEqual(ask('data', sessions, { now, options: { ...options, view: '3d', camera: 'often' } })?.id, 'camera', 'a walk, not the camera');
+});
+
 test('animation: an idle question picks a gesture among the candidates, with a plan the runtime can play', () => {
   const plan = ask('idle', sessions)!;
   assert.ok(plan, 'a gesture');

@@ -54,6 +54,21 @@ const UNSUPPORTED = new Set<GestureKind>(['consola', 'espuma']);
 const COLUMN = { none: 'none', right: 'derecha', left: 'izquierda', alternate: 'alternar' } as const;
 
 const roomOptions = t.object({
+  view: t.enum(['2d', '3d'] as const, {
+    default: '2d',
+    label: { en: 'View', es: 'Vista', de: 'Ansicht', 'zh-Hant': '視角', 'zh-Hans': '视图' },
+    help: {
+      en: 'Flat drawings, or the same room with volume: light and shadows, the sun through the window and a camera that moves now and then. On few colours (ink) it is always drawn flat.',
+      es: 'Dibujos planos, o la misma habitación con volumen: luz y sombras, el sol por la ventana y una cámara que se mueve de vez en cuando. Con pocos colores (tinta) siempre se dibuja plana.',
+      de: 'Flache Zeichnungen oder dasselbe Zimmer mit Volumen: Licht und Schatten, die Sonne durchs Fenster und eine Kamera, die sich ab und zu bewegt. Bei wenigen Farben (Tinte) immer flach.',
+      'zh-Hant': '平面插畫，或同一個房間的立體版：有光影、從窗戶照進來的陽光，鏡頭還會不時移動。色彩較少時（墨水）一律以平面繪製。',
+      'zh-Hans': '平面插画，或同一个房间的立体版：有光影、从窗户照进来的阳光，镜头还会不时移动。颜色较少时（墨水）一律以平面绘制。',
+    },
+    labels: {
+      '2d': { en: '2D', es: '2D', de: '2D', 'zh-Hant': '2D', 'zh-Hans': '2D' },
+      '3d': { en: '3D', es: '3D', de: '3D', 'zh-Hant': '3D', 'zh-Hans': '3D' },
+    },
+  }),
   room: t.enum(['rotate', ...ROOMS] as const, {
     label: { en: 'Room', es: 'Habitación', de: 'Zimmer', 'zh-Hant': '房間', 'zh-Hans': '房间' },
     help: { en: 'Indoors or out, each with its own window, lamp and floor.', es: 'Dentro o fuera, cada una con su ventana, su lámpara y su suelo.', de: 'Drinnen oder draußen, jedes mit eigenem Fenster, eigener Lampe und eigenem Boden.', 'zh-Hant': '室內或戶外，各有自己的窗戶、燈和地板。', 'zh-Hans': '室内或户外，各有自己的窗户、灯和地板。' },
@@ -98,6 +113,44 @@ const roomOptions = t.object({
       de: 'Ein Schrank im Hintergrund mit einem Buch pro Commit von dir in dieser Woche und einem Ordner pro gemergtem MR/PR. Gelesen mit git in den Repos, in denen deine Sitzungen waren.',
       'zh-Hant': '後方的書櫃：本週你的每個提交是一本書，每個已合併的 MR/PR 是一個資料夾。透過 git 讀取你的工作階段待過的儲存庫。',
       'zh-Hans': '后方的书柜：本周你的每个提交是一本书，每个已合并的 MR/PR 是一个文件夹。通过 git 读取你的会话待过的仓库。',
+    },
+  }),
+  window: t.enum(FACINGS, {
+    default: 'auto',
+    label: { en: 'The window faces', es: 'La ventana da al', de: 'Das Fenster zeigt nach', 'zh-Hant': '窗戶朝向', 'zh-Hans': '窗户朝向' },
+    help: {
+      en: 'Only in 3D. Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).',
+      es: 'Solo en 3D. Por dónde entra el sol: con la posición real del sol en el lugar de Ajustes, la luz en el suelo se inclina hacia un lado por la mañana y hacia el otro por la tarde. Automático: hacia el ecuador (al sur en el hemisferio norte).',
+      de: 'Nur in 3D. Woher die Sonne hereinkommt: Nach dem echten Sonnenstand am Ort aus den Einstellungen neigt sich der Lichtfleck auf dem Boden morgens zur einen und nachmittags zur anderen Seite. Automatisch: zum Äquator hin (im Norden nach Süden).',
+      'zh-Hant': '僅限 3D。陽光從哪裡照進來：依照「設定」中地點的真實太陽位置，地板上的光斑早上斜向一邊，下午斜向另一邊。自動：朝向赤道（北半球朝南）。',
+      'zh-Hans': '仅限 3D。阳光从哪里照进来：按照“设置”中地点的真实太阳位置，地板上的光斑上午斜向一边，下午斜向另一边。自动：朝向赤道（北半球朝南）。',
+    },
+    labels: {
+      auto: { en: 'Automatic', es: 'Automático', de: 'Automatisch', 'zh-Hant': '自動', 'zh-Hans': '自动' },
+      n: { en: 'North', es: 'Norte', de: 'Norden', 'zh-Hant': '北', 'zh-Hans': '北' },
+      ne: { en: 'Northeast', es: 'Noreste', de: 'Nordosten', 'zh-Hant': '東北', 'zh-Hans': '东北' },
+      e: { en: 'East', es: 'Este', de: 'Osten', 'zh-Hant': '東', 'zh-Hans': '东' },
+      se: { en: 'Southeast', es: 'Sureste', de: 'Südosten', 'zh-Hant': '東南', 'zh-Hans': '东南' },
+      s: { en: 'South', es: 'Sur', de: 'Süden', 'zh-Hant': '南', 'zh-Hans': '南' },
+      sw: { en: 'Southwest', es: 'Suroeste', de: 'Südwesten', 'zh-Hant': '西南', 'zh-Hans': '西南' },
+      w: { en: 'West', es: 'Oeste', de: 'Westen', 'zh-Hant': '西', 'zh-Hans': '西' },
+      nw: { en: 'Northwest', es: 'Noroeste', de: 'Nordwesten', 'zh-Hant': '西北', 'zh-Hans': '西北' },
+    },
+  }),
+  camera: t.enum(['off', 'rare', 'often'] as const, {
+    default: 'rare',
+    label: { en: 'Camera moves', es: 'Movimientos de cámara', de: 'Kamerafahrten', 'zh-Hant': '鏡頭移動', 'zh-Hans': '镜头移动' },
+    help: {
+      en: 'Only in 3D. Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still.',
+      es: 'Solo en 3D. De vez en cuando la cámara gira despacio por la habitación y vuelve, para que se vea su fondo. Apagado: se queda quieta.',
+      de: 'Nur in 3D. Ab und zu schwenkt die Kamera langsam durch das Zimmer und kehrt zurück, damit man seine Tiefe sieht. Aus: Sie bleibt stehen.',
+      'zh-Hant': '僅限 3D。鏡頭偶爾會緩緩繞房間轉一圈再回來，顯出房間的縱深。關閉：鏡頭保持不動。',
+      'zh-Hans': '仅限 3D。镜头偶尔会缓缓绕房间转一圈再回来，显出房间的纵深。关闭：镜头保持不动。',
+    },
+    labels: {
+      off: { en: 'Off', es: 'Apagado', de: 'Aus', 'zh-Hant': '關閉', 'zh-Hans': '关闭' },
+      rare: { en: 'About every half hour', es: 'Cada media hora o así', de: 'Etwa jede halbe Stunde', 'zh-Hant': '大約每半小時', 'zh-Hans': '大约每半小时' },
+      often: { en: 'About every ten minutes', es: 'Cada diez minutos o así', de: 'Etwa alle zehn Minuten', 'zh-Hant': '大約每十分鐘', 'zh-Hans': '大约每十分钟' },
     },
   }),
   swapSidesMs: t.duration({ default: 60 * 60_000, min: 60_000, label: { en: 'Swap sides every', es: 'Cambiar de lado cada', de: 'Seite wechseln alle', 'zh-Hant': '換邊間隔', 'zh-Hans': '换边间隔' }, advanced: true }),
@@ -266,42 +319,7 @@ function paintRoomWidget(g: Graphics, ctx: RenderContext<RoomOptions, RoomData>,
 
 const roomDemo = ({ now, locale }: { now: number; locale: string }) => ({ sources: { 'agents/sessions': { sessions: demoSessions(now, locale), zombieMs: 15 * MIN }, 'weather/current': demoWeather(now) } });
 
-export const room = defineWidget({
-  id: 'room',
-  name: { en: 'Cats room', es: 'Habitación de gatos', de: 'Katzenzimmer', 'zh-Hant': '貓咪房間', 'zh-Hans': '猫咪房间' },
-  description: {
-    en: 'Each AI agent session is a cat in a room with the real sky outside: the ones that need you come forward, the ones working sit at their laptops in the back.',
-    es: 'Cada sesión de un agente IA es un gato en una habitación con el cielo de verdad: los que te necesitan se acercan y los que trabajan se quedan al fondo con su portátil.',
-    de: 'Jede Sitzung eines KI-Agenten ist eine Katze in einem Zimmer mit dem echten Himmel draußen: Wer dich braucht, kommt nach vorn; wer arbeitet, sitzt hinten am Laptop.',
-    'zh-Hant': '每個 AI 代理工作階段都是一隻貓，待在窗外是真實天空的房間裡：需要你的貓會走到前面，正在工作的則坐在後面對著筆電。',
-    'zh-Hans': '每个 AI 智能体会话都是一只猫，待在窗外是真实天空的房间里：需要你的猫会走到前面，正在工作的则坐在后面对着笔记本电脑。',
-  },
-  icon: 'cat',
-  category: 'scene',
-  tags: ['agents', 'claude', 'gemini', 'codex', 'qwen', 'kimi', 'illustration'],
-  chrome: 'bare',
-  size: { min: { w: 960, h: 300 }, preferred: { w: 1920, h: 462 } },
-  options: roomOptions,
-  sources: ['agents/sessions', 'weather/current'],
-  // The wall clock moves every minute.
-  redraw: 'minute',
-  // The week's git log: a few minutes are plenty, a commit shows on the next read.
-  intervalMs: 3 * MIN,
-  fetch: fetchRoom,
-  animationEnded: roomAnimationEnded,
-  idle: roomIdle,
-  // A gesture now and then (a blink, a tail, a yawn…) and a walk when a cat changes spot.
-  animationGap: { minMs: 15_000, maxMs: 40_000 },
-  animationCooldownMs: 10_000,
-  // The same room on several screens: the same cat does the same at the same moment, since what it picks
-  // depends on rnd, now and the sessions alone (Kiosko 0.2.22; older ones ignore it).
-  animationSync: true,
-  animation: roomAnimation,
-  render: (g, ctx) => paintRoomWidget(g, ctx),
-  demo: roomDemo,
-});
-
-// ---------- The room in 3D ----------
+// ---------- The camera, in 3D ----------
 /** How often the camera moves in the 3D room: about once per period, in the first seconds of it. */
 const CAMERA_EVERY = { off: 0, rare: 30 * MIN, often: 10 * MIN } as const;
 /** The window at the start of each period when a gesture's turn becomes the camera's: shorter than the shortest gap, so once at most. */
@@ -322,76 +340,40 @@ export function cameraPlan(now: number, every: number): AnimationPlan | null {
   return { id: 'camera', frames: CAMERA_SECONDS * ANIM_FPS + 1, fps: ANIM_FPS, params: { kind: 'camera', dir } };
 }
 
-const room3dOptions = t.object({
-  ...roomOptions.props,
-  window: t.enum(FACINGS, {
-    default: 'auto',
-    label: { en: 'The window faces', es: 'La ventana da al', de: 'Das Fenster zeigt nach', 'zh-Hant': '窗戶朝向', 'zh-Hans': '窗户朝向' },
-    help: {
-      en: 'Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).',
-      es: 'Por dónde entra el sol: con la posición real del sol en el lugar de Ajustes, la luz en el suelo se inclina hacia un lado por la mañana y hacia el otro por la tarde. Automático: hacia el ecuador (al sur en el hemisferio norte).',
-      de: 'Woher die Sonne hereinkommt: Nach dem echten Sonnenstand am Ort aus den Einstellungen neigt sich der Lichtfleck auf dem Boden morgens zur einen und nachmittags zur anderen Seite. Automatisch: zum Äquator hin (im Norden nach Süden).',
-      'zh-Hant': '陽光從哪裡照進來：依照「設定」中地點的真實太陽位置，地板上的光斑早上斜向一邊，下午斜向另一邊。自動：朝向赤道（北半球朝南）。',
-      'zh-Hans': '阳光从哪里照进来：按照“设置”中地点的真实太阳位置，地板上的光斑上午斜向一边，下午斜向另一边。自动：朝向赤道（北半球朝南）。',
-    },
-    labels: {
-      auto: { en: 'Automatic', es: 'Automático', de: 'Automatisch', 'zh-Hant': '自動', 'zh-Hans': '自动' },
-      n: { en: 'North', es: 'Norte', de: 'Norden', 'zh-Hant': '北', 'zh-Hans': '北' },
-      ne: { en: 'Northeast', es: 'Noreste', de: 'Nordosten', 'zh-Hant': '東北', 'zh-Hans': '东北' },
-      e: { en: 'East', es: 'Este', de: 'Osten', 'zh-Hant': '東', 'zh-Hans': '东' },
-      se: { en: 'Southeast', es: 'Sureste', de: 'Südosten', 'zh-Hant': '東南', 'zh-Hans': '东南' },
-      s: { en: 'South', es: 'Sur', de: 'Süden', 'zh-Hant': '南', 'zh-Hans': '南' },
-      sw: { en: 'Southwest', es: 'Suroeste', de: 'Südwesten', 'zh-Hant': '西南', 'zh-Hans': '西南' },
-      w: { en: 'West', es: 'Oeste', de: 'Westen', 'zh-Hant': '西', 'zh-Hans': '西' },
-      nw: { en: 'Northwest', es: 'Noroeste', de: 'Nordwesten', 'zh-Hant': '西北', 'zh-Hans': '西北' },
-    },
-  }),
-  camera: t.enum(['off', 'rare', 'often'] as const, {
-    default: 'rare',
-    label: { en: 'Camera moves', es: 'Movimientos de cámara', de: 'Kamerafahrten', 'zh-Hant': '鏡頭移動', 'zh-Hans': '镜头移动' },
-    help: {
-      en: 'Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still.',
-      es: 'De vez en cuando la cámara gira despacio por la habitación y vuelve, para que se vea su fondo. Apagado: se queda quieta.',
-      de: 'Ab und zu schwenkt die Kamera langsam durch das Zimmer und kehrt zurück, damit man seine Tiefe sieht. Aus: Sie bleibt stehen.',
-      'zh-Hant': '鏡頭偶爾會緩緩繞房間轉一圈再回來，顯出房間的縱深。關閉：鏡頭保持不動。',
-      'zh-Hans': '镜头偶尔会缓缓绕房间转一圈再回来，显出房间的纵深。关闭：镜头保持不动。',
-    },
-    labels: {
-      off: { en: 'Off', es: 'Apagado', de: 'Aus', 'zh-Hant': '關閉', 'zh-Hans': '关闭' },
-      rare: { en: 'About every half hour', es: 'Cada media hora o así', de: 'Etwa jede halbe Stunde', 'zh-Hant': '大約每半小時', 'zh-Hans': '大约每半小时' },
-      often: { en: 'About every ten minutes', es: 'Cada diez minutos o así', de: 'Etwa alle zehn Minuten', 'zh-Hant': '大約每十分鐘', 'zh-Hans': '大约每十分钟' },
-    },
-  }),
-});
-
-export const room3d = defineWidget({
-  id: 'room3d',
-  name: { en: 'Cats room 3D', es: 'Habitación de gatos 3D', de: 'Katzenzimmer 3D', 'zh-Hant': '貓咪房間 3D', 'zh-Hans': '猫咪房间 3D' },
+export const room = defineWidget({
+  id: 'room',
+  name: { en: 'Cats room', es: 'Habitación de gatos', de: 'Katzenzimmer', 'zh-Hant': '貓咪房間', 'zh-Hans': '猫咪房间' },
   description: {
-    en: 'The cats room with volume: the same cats, the same sky and the same goings-on, with light and shadows, and a camera that moves now and then.',
-    es: 'La habitación de gatos con volumen: los mismos gatos, el mismo cielo y lo mismo que pasa, con luz y sombras y una cámara que se mueve de vez en cuando.',
-    de: 'Das Katzenzimmer mit Volumen: dieselben Katzen, derselbe Himmel und dasselbe Geschehen, mit Licht und Schatten und einer Kamera, die sich ab und zu bewegt.',
-    'zh-Hant': '有立體感的貓咪房間：一樣的貓、一樣的天空、一樣的動靜，加上光影，鏡頭還會不時移動。',
-    'zh-Hans': '有立体感的猫咪房间：一样的猫、一样的天空、一样的动静，加上光影，镜头还会不时移动。',
+    en: 'Each AI agent session is a cat in a room with the real sky outside: the ones that need you come forward, the ones working sit at their laptops in the back. Flat or in 3D, with light, shadows and a camera that moves now and then.',
+    es: 'Cada sesión de un agente IA es un gato en una habitación con el cielo de verdad: los que te necesitan se acercan y los que trabajan se quedan al fondo con su portátil. Plana o en 3D, con luz, sombras y una cámara que se mueve de vez en cuando.',
+    de: 'Jede Sitzung eines KI-Agenten ist eine Katze in einem Zimmer mit dem echten Himmel draußen: Wer dich braucht, kommt nach vorn; wer arbeitet, sitzt hinten am Laptop. Flach oder in 3D, mit Licht, Schatten und einer Kamera, die sich ab und zu bewegt.',
+    'zh-Hant': '每個 AI 代理工作階段都是一隻貓，待在窗外是真實天空的房間裡：需要你的貓會走到前面，正在工作的則坐在後面對著筆電。可選平面或 3D，3D 有光影，鏡頭還會不時移動。',
+    'zh-Hans': '每个 AI 智能体会话都是一只猫，待在窗外是真实天空的房间里：需要你的猫会走到前面，正在工作的则坐在后面对着笔记本电脑。可选平面或 3D，3D 有光影，镜头还会不时移动。',
   },
   icon: 'cat',
   category: 'scene',
   tags: ['agents', 'claude', 'gemini', 'codex', 'qwen', 'kimi', 'illustration', '3d'],
   chrome: 'bare',
-  // Smaller than the 2D room: from a phone-sized panel up. Narrow, it shows the cat that matters and a count.
+  // From a phone-sized panel up, in either view: narrow, it shows the cat that matters and a count.
   size: { min: { w: 160, h: 160 }, preferred: { w: 1920, h: 462 } },
-  options: room3dOptions,
+  options: roomOptions,
   sources: ['agents/sessions', 'weather/current'],
+  // The wall clock moves every minute.
   redraw: 'minute',
+  // The week's git log: a few minutes are plenty, a commit shows on the next read.
   intervalMs: 3 * MIN,
   fetch: fetchRoom,
   animationEnded: roomAnimationEnded,
   idle: roomIdle,
+  // A gesture now and then (a blink, a tail, a yawn…) and a walk when a cat changes spot.
   animationGap: { minMs: 15_000, maxMs: 40_000 },
   animationCooldownMs: 10_000,
+  // The same room on several screens: the same cat does the same at the same moment, since what it picks
+  // depends on rnd, now and the sessions alone (Kiosko 0.2.22; older ones ignore it).
   animationSync: true,
   animation(ctx) {
-    if (ctx.trigger === 'idle') {
+    // In 3D, now and then the camera's turn instead of a gesture.
+    if (ctx.trigger === 'idle' && ctx.options.view === '3d') {
       const cam = cameraPlan(ctx.now, CAMERA_EVERY[ctx.options.camera]);
       if (cam) return cam;
     }
@@ -399,11 +381,12 @@ export const room3d = defineWidget({
   },
   render(g, ctx) {
     // Few colours (ink): the 3D light has nothing to say there, the 2D drawings are painted instead.
+    if (ctx.options.view !== '3d' || ctx.theme.id === 'ink') return paintRoomWidget(g, ctx);
     const camera = cameraOf(ctx.anim);
     const weather = ctx.sources['weather/current'] as Weather | undefined;
     const lat = ctx.location?.latitude ?? weather?.latitude, lon = ctx.location?.longitude ?? weather?.longitude;
     const window = { facing: ctx.options.window, ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}) };
-    paintRoomWidget(g, ctx, ctx.theme.id === 'ink' ? undefined : (w, h) => painter3d(w, h, camera, window));
+    paintRoomWidget(g, ctx, (w, h) => painter3d(w, h, camera, window));
   },
   demo: roomDemo,
 });
@@ -456,7 +439,7 @@ export default definePlugin({
   author: 'Kiosko',
   license: 'MIT',
   icon: 'cat',
-  widgets: [room, room3d],
+  widgets: [room],
   interludes: [duel],
   templates: [
     {
@@ -469,6 +452,19 @@ export default definePlugin({
       ],
       square: [
         { x: 0, y: 0, w: 1, h: 1, widgets: ['room'], chrome: 'bare' },
+      ],
+    },
+    {
+      // The same page with the room in 3D: the view is an option of the room, this only starts it so.
+      id: 'room3d',
+      name: { en: 'Cats room in 3D', es: 'Habitación de gatos en 3D', de: 'Katzenzimmer in 3D', 'zh-Hant': '3D 貓咪房間', 'zh-Hans': '3D 猫咪房间' },
+      icon: 'cat',
+      wide: [
+        { x: 0, y: 0, w: 7 / 10, h: 1, widgets: [['room', { view: '3d' }]], chrome: 'bare' },
+        { x: 7 / 10, y: 0, w: 3 / 10, h: 1, widgets: ['weather/forecast', 'mirror/countdown', 'mirror/onthisday', 'usage/rail'] },
+      ],
+      square: [
+        { x: 0, y: 0, w: 1, h: 1, widgets: [['room', { view: '3d' }]], chrome: 'bare' },
       ],
     },
   ],

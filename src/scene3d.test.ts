@@ -7,7 +7,7 @@ import { renderWidget } from '@kiosko/sdk/testing';
 import { useCanvas } from './canvas.ts';
 import { COATS, collarFor } from './cat.ts';
 import { DESIGN_H, HORIZON } from './layout.ts';
-import { cameraOf, cameraPlan, demoSessions, demoWeather, room, room3d, sunFor } from './index.ts';
+import { cameraOf, cameraPlan, demoSessions, demoWeather, room, sunFor } from './index.ts';
 import { type SceneInput, paintScene, renderScene, roomView, sceneLayout } from './scene.ts';
 import { REST, WALL_Z, actorPlace, cache3dStats, cameraFor, dirtyRect, forget3d, movingParts, painter3d, patchesOf, renderActor, specOf, worldOf } from './scene3d.ts';
 import { beamFor, inPatch } from './sunlight.ts';
@@ -230,14 +230,19 @@ test('3D camera move: a frame costs little, the cats follow their spots', () => 
   assert.ok(Math.abs(near.x - 960) > Math.abs(far.x - 960));
 });
 
-test('3D room widget: paints at every size from a small panel up, and falls back to 2D on ink', () => {
+test('the room in 3D: paints at every size from a small panel up, and falls back to 2D on ink', () => {
+  const view3d = { room: 'estudio', view: '3d' };
   for (const size of [{ w: 1920, h: 462 }, { w: 800, h: 480 }, { w: 320, h: 240 }, { w: 172, h: 320 }]) {
-    const r = renderWidget(room3d, { size, locale: 'es' });
+    const r = renderWidget(room, { size, locale: 'es', options: view3d });
     assert.equal(r.error, undefined, `${size.w}x${size.h}`);
     assert.equal(r.outside, 0);
   }
-  // Ink: the 2D drawings, the same picture as the 2D room.
-  const ink = renderWidget(room3d, { size: { w: 1920, h: 462 }, theme: 'ink', locale: 'es' }).png();
-  const flat = renderWidget(room, { size: { w: 1920, h: 462 }, theme: 'ink', locale: 'es' }).png();
+  // The view chosen is the one painted: 3D is not the flat picture.
+  const size = { w: 1920, h: 462 };
+  const solid = renderWidget(room, { size, locale: 'es', options: view3d }).png();
+  assert.ok(!solid.equals(renderWidget(room, { size, locale: 'es', options: { room: 'estudio' } }).png()), '3D is not 2D');
+  // Ink: the 2D drawings, the same picture as the 2D view.
+  const ink = renderWidget(room, { size, theme: 'ink', locale: 'es', options: view3d }).png();
+  const flat = renderWidget(room, { size, theme: 'ink', locale: 'es', options: { room: 'estudio' } }).png();
   assert.ok(ink.equals(flat));
 });
