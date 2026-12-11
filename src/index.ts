@@ -8,7 +8,7 @@
  * Plus an interlude: the quarter-hour laser-sword duel between two sessions.
  */
 import { join } from 'node:path';
-import { definePlugin, defineInterlude, defineWidget, t, type AnimationFrame, type Location, type Localized } from '@kiosko/sdk';
+import { definePlugin, defineInterlude, defineWidget, t, type AnimationContext, type AnimationEndContext, type AnimationFrame, type AnimationPlan, type FetchContext, type Location, type Localized, type RenderContext, type StateContext, type Graphics } from '@kiosko/sdk';
 import { sunTimes, type SunTimes, type Weather } from '@loksly/weather-astro';
 import { useCanvas } from './canvas.ts';
 import { useStore } from './store.ts';
@@ -16,7 +16,8 @@ import { VERSION } from './version.ts';
 import { DUEL_FPS, planDuel, prerenderDuel } from './duel-egg.ts';
 import { ROOMS, type RoomName } from './room.ts';
 import { FORCED_KINDS, MOVE_SECONDS, candidates, gestureAt, placements, planGesture, significantMove, type GestureKind, type Placement } from './anim.ts';
-import { canPaintOn, lastBuiltSet, paintScene, renderScene, sceneLayout, surroundings, type SceneInput, type SceneOptions } from './scene.ts';
+import { canPaintOn, lastBuiltSet, paintScene, renderScene, sceneLayout, surroundings, type Painter, type SceneInput, type SceneOptions } from './scene.ts';
+import { painter3d, type CameraMove } from './scene3d.ts';
 import { readShelf, type ShelfView } from './shelf.ts';
 import { addTrophy, loadTrophies, thisWeek } from './trophies.ts';
 import { filterProjects, sessionsOf, zombieMsOf, type SessionView } from './types.ts';
@@ -173,8 +174,96 @@ export function animationOf(a: AnimationFrame | undefined): Pick<SceneInput, 'an
   if (!a) return {};
   const p = a.plan.params as { kind: string; id?: string; from?: Record<string, Placement> };
   if (p.kind === 'walk') return { move: { from: p.from ?? {}, t: a.t } };
+  // The 3D room's camera move (see `cameraOf`): the scene stays as it is.
+  if (p.kind === 'camera') return {};
   return { anim: gestureAt({ id: p.id ?? '', kind: p.kind as GestureKind }, a.i, a.plan.frames) };
 }
+
+/** What the room keeps of its own: the week's shelf and LEGO sets. */
+interface RoomData {
+  shelf: ShelfView | null;
+  trophies: string[];
+}
+
+async function fetchRoom({ options, sources, now, dataDir, cacheDir, signal }: FetchContext<RoomOptions>): Promise<RoomData> {
+  // The week's LEGO sets, noted when each build ends (see `animationEnded`).
+  const trophies = thisWeek(loadTrophies(join(dataDir, 'trophies.json')), now);
+  if (!options.shelf) return { shelf: null, trophies };
+  const repos = filterProjects(sessionsOf(sources), options.projects).map((s) => s.repo);
+  return { shelf: await readShelf(join(cacheDir || dataDir, 'shelf.json'), repos, now, signal), trophies };
+}
+
+function roomAnimationEnded({ plan, completed, dataDir, log }: AnimationEndContext<RoomOptions, RoomData>): void {
+  // A set that got built to the end is a trophy for the week.
+  if (!completed || (plan.params as { kind?: string } | undefined)?.kind !== 'montaje') return;
+  const id = lastBuiltSet();
+  if (!id) return;
+  try {
+    addTrophy(join(dataDir, 'trophies.json'), id, Date.now());
+  } catch (err) {
+    log(`could not note the trophy: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+const roomIdle = ({ sources, options }: StateContext<RoomOptions, RoomData>): boolean => !filterProjects(sessionsOf(sources), options.projects).some((s) => s.startsAt === undefined);
+
+/** A gesture now and then (a blink, a tail, a yawn…) and a walk when a cat changes spot. */
+function roomAnimation({ trigger, box, options, sources, now, location, prev, rnd }: AnimationContext<RoomOptions, RoomData>): AnimationPlan | null {
+  const width = Math.max(1, Math.round(box.w)), height = Math.max(1, Math.round(box.h));
+  const weather = sources['weather/current'] as Weather | undefined;
+  const scene = { sessions: filterProjects(sessionsOf(sources), options.projects), now, width, height, options: sceneOptions(options, zombieMsOf(sources)) };
+  const actors = sceneLayout(scene).actors;
+  if (trigger === 'data') {
+    // Someone moved (a session started, finished or changed what it does): the cats walk to their new spots.
+    if (!prev) return null;
+    const before = sceneLayout({ ...scene, sessions: filterProjects(sessionsOf(prev.sources), options.projects) }).actors;
+    const from = placements(before);
+    if (!significantMove(from, placements(actors))) return null;
+    return { id: 'walk', frames: Math.round(MOVE_SECONDS * ANIM_FPS) + 1, fps: ANIM_FPS, params: { kind: 'walk', from: Object.fromEntries(from) } };
+  }
+  const around = surroundings({ ...scene, weather: weather ?? null, sun: sunFor(now, weather, location) });
+  const list = candidates(actors, now, false, around).filter((c) => !UNSUPPORTED.has(c.kind));
+  const pick = list[Math.floor(rnd() * list.length)];
+  if (!pick) return null;
+  const plan = planGesture(pick, ANIM_FPS, FORCED_KINDS.includes(pick.kind));
+  // The plan says the frame to hold at; the SDK wants it as a fraction of the animation.
+  return { id: plan.id, frames: plan.frames, fps: plan.fps, params: plan.params, interruptible: plan.interruptible, ...(plan.hold ? { hold: { at: plan.hold.at / (plan.frames - 1), ms: plan.hold.ms } } : {}) };
+}
+
+/** The scene of a frame: the sessions, the sky, the shelf and the gesture playing. */
+function sceneInputOf(ctx: RenderContext<RoomOptions, RoomData>, width: number, height: number): SceneInput {
+  const { now, options, sources } = ctx;
+  const weather = sources['weather/current'] as Weather | undefined;
+  return {
+    sessions: filterProjects(sessionsOf(sources), options.projects),
+    now,
+    width,
+    height,
+    options: sceneOptions(options, zombieMsOf(sources)),
+    words: wordsFor(ctx),
+    weather: weather ?? null,
+    sun: sunFor(now, weather, ctx.location),
+    shelf: options.shelf ? ctx.data?.shelf ?? null : null,
+    trophies: ctx.data?.trophies ?? [],
+    ...animationOf(ctx.anim),
+  };
+}
+
+/** Paints the room on the panel, with the 2D drawings or with `painter`. */
+function paintRoomWidget(g: Graphics, ctx: RenderContext<RoomOptions, RoomData>, painter?: (width: number, height: number) => Painter | null): void {
+  const { box } = ctx;
+  useCanvas(ctx.canvas);
+  // The cats and rooms painted, kept for the next thread (only in RAM: not where the cache falls back to the disk).
+  useStore(ctx.cacheDir !== ctx.dataDir ? ctx.cacheDir : '');
+  const width = Math.max(1, Math.round(box.w)), height = Math.max(1, Math.round(box.h));
+  const input = sceneInputOf(ctx, width, height);
+  if (painter) input.painter = painter(width, height);
+  // Straight on the panel when it comes out the same (a whole-pixel box), else on a canvas of its own.
+  if (width === box.w && height === box.h && canPaintOn(g, box.x, box.y)) paintScene(g, box.x, box.y, input);
+  else g.drawImage(renderScene(input), box.x, box.y, box.w, box.h);
+}
+
+const roomDemo = ({ now, locale }: { now: number; locale: string }) => ({ sources: { 'agents/sessions': { sessions: demoSessions(now, locale), zombieMs: 15 * MIN }, 'weather/current': demoWeather(now) } });
 
 export const room = defineWidget({
   id: 'room',
@@ -197,77 +286,100 @@ export const room = defineWidget({
   redraw: 'minute',
   // The week's git log: a few minutes are plenty, a commit shows on the next read.
   intervalMs: 3 * MIN,
-  async fetch({ options, sources, now, dataDir, cacheDir, signal }): Promise<{ shelf: ShelfView | null; trophies: string[] }> {
-    // The week's LEGO sets, noted when each build ends (see `animationEnded`).
-    const trophies = thisWeek(loadTrophies(join(dataDir, 'trophies.json')), now);
-    if (!options.shelf) return { shelf: null, trophies };
-    const repos = filterProjects(sessionsOf(sources), options.projects).map((s) => s.repo);
-    return { shelf: await readShelf(join(cacheDir || dataDir, 'shelf.json'), repos, now, signal), trophies };
-  },
-  animationEnded({ plan, completed, now, dataDir, log }) {
-    // A set that got built to the end is a trophy for the week.
-    if (!completed || (plan.params as { kind?: string } | undefined)?.kind !== 'montaje') return;
-    const id = lastBuiltSet();
-    if (!id) return;
-    try {
-      addTrophy(join(dataDir, 'trophies.json'), id, Date.now());
-    } catch (err) {
-      log(`could not note the trophy: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  },
-  idle: ({ sources, options }) => !filterProjects(sessionsOf(sources), options.projects).some((s) => s.startsAt === undefined),
+  fetch: fetchRoom,
+  animationEnded: roomAnimationEnded,
+  idle: roomIdle,
   // A gesture now and then (a blink, a tail, a yawn…) and a walk when a cat changes spot.
   animationGap: { minMs: 15_000, maxMs: 40_000 },
   animationCooldownMs: 10_000,
   // The same room on several screens: the same cat does the same at the same moment, since what it picks
   // depends on rnd, now and the sessions alone (Kiosko 0.2.22; older ones ignore it).
   animationSync: true,
-  animation({ trigger, box, options, sources, now, location, prev, rnd }) {
-    const width = Math.max(1, Math.round(box.w)), height = Math.max(1, Math.round(box.h));
-    const weather = sources['weather/current'] as Weather | undefined;
-    const scene = { sessions: filterProjects(sessionsOf(sources), options.projects), now, width, height, options: sceneOptions(options, zombieMsOf(sources)) };
-    const actors = sceneLayout(scene).actors;
-    if (trigger === 'data') {
-      // Someone moved (a session started, finished or changed what it does): the cats walk to their new spots.
-      if (!prev) return null;
-      const before = sceneLayout({ ...scene, sessions: filterProjects(sessionsOf(prev.sources), options.projects) }).actors;
-      const from = placements(before);
-      if (!significantMove(from, placements(actors))) return null;
-      return { id: 'walk', frames: Math.round(MOVE_SECONDS * ANIM_FPS) + 1, fps: ANIM_FPS, params: { kind: 'walk', from: Object.fromEntries(from) } };
+  animation: roomAnimation,
+  render: (g, ctx) => paintRoomWidget(g, ctx),
+  demo: roomDemo,
+});
+
+// ---------- The room in 3D ----------
+/** How often the camera moves in the 3D room: about once per period, in the first seconds of it. */
+const CAMERA_EVERY = { off: 0, rare: 30 * MIN, often: 10 * MIN } as const;
+/** The window at the start of each period when a gesture's turn becomes the camera's: shorter than the shortest gap, so once at most. */
+const CAMERA_WINDOW_MS = 15_000;
+/** How long the camera takes to swing and come back, and its frames per second. */
+const CAMERA_SECONDS = 4;
+
+/** The camera move of a frame of the 3D room's animation, if it is one. */
+export function cameraOf(a: AnimationFrame | undefined): CameraMove | null {
+  const p = a?.plan.params as { kind?: string; dir?: 1 | -1 } | undefined;
+  return p?.kind === 'camera' ? { t: a!.t, dir: p.dir === -1 ? -1 : 1 } : null;
+}
+
+/** The camera's turn: at the start of each period (the same moment on every screen), one way and then the other. */
+export function cameraPlan(now: number, every: number): AnimationPlan | null {
+  if (!every || now % every >= CAMERA_WINDOW_MS) return null;
+  const dir = Math.floor(now / every) % 2 ? -1 : 1;
+  return { id: 'camera', frames: CAMERA_SECONDS * ANIM_FPS + 1, fps: ANIM_FPS, params: { kind: 'camera', dir } };
+}
+
+const room3dOptions = t.object({
+  ...roomOptions.props,
+  camera: t.enum(['off', 'rare', 'often'] as const, {
+    default: 'rare',
+    label: { en: 'Camera moves', es: 'Movimientos de cámara', de: 'Kamerafahrten', 'zh-Hant': '鏡頭移動', 'zh-Hans': '镜头移动' },
+    help: {
+      en: 'Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still.',
+      es: 'De vez en cuando la cámara gira despacio por la habitación y vuelve, para que se vea su fondo. Apagado: se queda quieta.',
+      de: 'Ab und zu schwenkt die Kamera langsam durch das Zimmer und kehrt zurück, damit man seine Tiefe sieht. Aus: Sie bleibt stehen.',
+      'zh-Hant': '鏡頭偶爾會緩緩繞房間轉一圈再回來，顯出房間的縱深。關閉：鏡頭保持不動。',
+      'zh-Hans': '镜头偶尔会缓缓绕房间转一圈再回来，显出房间的纵深。关闭：镜头保持不动。',
+    },
+    labels: {
+      off: { en: 'Off', es: 'Apagado', de: 'Aus', 'zh-Hant': '關閉', 'zh-Hans': '关闭' },
+      rare: { en: 'About every half hour', es: 'Cada media hora o así', de: 'Etwa jede halbe Stunde', 'zh-Hant': '大約每半小時', 'zh-Hans': '大约每半小时' },
+      often: { en: 'About every ten minutes', es: 'Cada diez minutos o así', de: 'Etwa alle zehn Minuten', 'zh-Hant': '大約每十分鐘', 'zh-Hans': '大约每十分钟' },
+    },
+  }),
+});
+
+export const room3d = defineWidget({
+  id: 'room3d',
+  name: { en: 'Cats room 3D', es: 'Habitación de gatos 3D', de: 'Katzenzimmer 3D', 'zh-Hant': '貓咪房間 3D', 'zh-Hans': '猫咪房间 3D' },
+  description: {
+    en: 'The cats room with volume: the same cats, the same sky and the same goings-on, with light and shadows, and a camera that moves now and then.',
+    es: 'La habitación de gatos con volumen: los mismos gatos, el mismo cielo y lo mismo que pasa, con luz y sombras y una cámara que se mueve de vez en cuando.',
+    de: 'Das Katzenzimmer mit Volumen: dieselben Katzen, derselbe Himmel und dasselbe Geschehen, mit Licht und Schatten und einer Kamera, die sich ab und zu bewegt.',
+    'zh-Hant': '有立體感的貓咪房間：一樣的貓、一樣的天空、一樣的動靜，加上光影，鏡頭還會不時移動。',
+    'zh-Hans': '有立体感的猫咪房间：一样的猫、一样的天空、一样的动静，加上光影，镜头还会不时移动。',
+  },
+  icon: 'cat',
+  category: 'scene',
+  tags: ['agents', 'claude', 'gemini', 'codex', 'qwen', 'kimi', 'illustration', '3d'],
+  chrome: 'bare',
+  // Smaller than the 2D room: from a phone-sized panel up. Narrow, it shows the cat that matters and a count.
+  size: { min: { w: 160, h: 160 }, preferred: { w: 1920, h: 462 } },
+  options: room3dOptions,
+  sources: ['agents/sessions', 'weather/current'],
+  redraw: 'minute',
+  intervalMs: 3 * MIN,
+  fetch: fetchRoom,
+  animationEnded: roomAnimationEnded,
+  idle: roomIdle,
+  animationGap: { minMs: 15_000, maxMs: 40_000 },
+  animationCooldownMs: 10_000,
+  animationSync: true,
+  animation(ctx) {
+    if (ctx.trigger === 'idle') {
+      const cam = cameraPlan(ctx.now, CAMERA_EVERY[ctx.options.camera]);
+      if (cam) return cam;
     }
-    const around = surroundings({ ...scene, weather: weather ?? null, sun: sunFor(now, weather, location) });
-    const list = candidates(actors, now, false, around).filter((c) => !UNSUPPORTED.has(c.kind));
-    const pick = list[Math.floor(rnd() * list.length)];
-    if (!pick) return null;
-    const plan = planGesture(pick, ANIM_FPS, FORCED_KINDS.includes(pick.kind));
-    // The plan says the frame to hold at; the SDK wants it as a fraction of the animation.
-    return { id: plan.id, frames: plan.frames, fps: plan.fps, params: plan.params, interruptible: plan.interruptible, ...(plan.hold ? { hold: { at: plan.hold.at / (plan.frames - 1), ms: plan.hold.ms } } : {}) };
+    return roomAnimation(ctx);
   },
   render(g, ctx) {
-    const { box, now, options, sources } = ctx;
-    useCanvas(ctx.canvas);
-    // The cats and rooms painted, kept for the next thread (only in RAM: not where the cache falls back to the disk).
-    useStore(ctx.cacheDir !== ctx.dataDir ? ctx.cacheDir : '');
-    const weather = sources['weather/current'] as Weather | undefined;
-    const width = Math.max(1, Math.round(box.w)), height = Math.max(1, Math.round(box.h));
-    const input: SceneInput = {
-      sessions: filterProjects(sessionsOf(sources), options.projects),
-      now,
-      width,
-      height,
-      options: sceneOptions(options, zombieMsOf(sources)),
-      words: wordsFor(ctx),
-      weather: weather ?? null,
-      sun: sunFor(now, weather, ctx.location),
-      shelf: options.shelf ? ctx.data?.shelf ?? null : null,
-      trophies: ctx.data?.trophies ?? [],
-      ...animationOf(ctx.anim),
-    };
-    // Straight on the panel when it comes out the same (a whole-pixel box), else on a canvas of its own.
-    if (width === box.w && height === box.h && canPaintOn(g, box.x, box.y)) paintScene(g, box.x, box.y, input);
-    else g.drawImage(renderScene(input), box.x, box.y, box.w, box.h);
+    // Few colours (ink): the 3D light has nothing to say there, the 2D drawings are painted instead.
+    const camera = cameraOf(ctx.anim);
+    paintRoomWidget(g, ctx, ctx.theme.id === 'ink' ? undefined : (w, h) => painter3d(w, h, camera));
   },
-  demo: ({ now, locale }) => ({ sources: { 'agents/sessions': { sessions: demoSessions(now, locale), zombieMs: 15 * MIN }, 'weather/current': demoWeather(now) } }),
+  demo: roomDemo,
 });
 
 export const duel = defineInterlude({
@@ -318,7 +430,7 @@ export default definePlugin({
   author: 'Kiosko',
   license: 'MIT',
   icon: 'cat',
-  widgets: [room],
+  widgets: [room, room3d],
   interludes: [duel],
   templates: [
     {
