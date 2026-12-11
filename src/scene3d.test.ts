@@ -9,7 +9,8 @@ import { COATS, collarFor } from './cat.ts';
 import { DESIGN_H, HORIZON } from './layout.ts';
 import { cameraOf, cameraPlan, demoSessions, demoWeather, room, room3d, sunFor } from './index.ts';
 import { type SceneInput, paintScene, renderScene, roomView, sceneLayout } from './scene.ts';
-import { REST, WALL_Z, actorPlace, cache3dStats, cameraFor, dirtyRect, forget3d, movingParts, painter3d, worldOf } from './scene3d.ts';
+import { REST, WALL_Z, actorPlace, cache3dStats, cameraFor, dirtyRect, forget3d, movingParts, painter3d, patchesOf, renderActor, specOf, worldOf } from './scene3d.ts';
+import { beamFor, inPatch } from './sunlight.ts';
 import { buildCat, type Pose3 } from './three/cat3d.ts';
 import { Frame, Kind, MeshBuilder, drawMesh, lookAt, project, type Lighting, type V3 } from './three/raster.ts';
 import { place } from './three/shapes.ts';
@@ -137,6 +138,41 @@ test('3D room: a new sky in the same light composes the floor again, it does not
   // At night, another light: the floor again.
   renderScene(input({ now: T0 + 12 * 60 * MIN, painter: painter3d(1920, 462) }));
   assert.equal(cache3dStats().floorRenders, 2);
+});
+
+test('3D window light: drawn again only when it changes visibly, never the floor; the cats in it lit', () => {
+  forget3d();
+  const madrid = { facing: 's' as const, lat: 40.4168, lon: -3.7038 };
+  const noon = Date.parse('2026-12-11T12:00:00Z');
+  const clear = { ...demoWeather(noon), code: 0 };
+  const at = (now: number) => input({ now, sessions: demoSessions(noon), weather: clear, sun: sunFor(now, clear, undefined), painter: painter3d(1920, 462, null, madrid) });
+  // Half an hour, a frame a minute: the sun moves a few degrees.
+  for (let m = 0; m < 30; m++) renderScene(at(noon + m * MIN));
+  const s = cache3dStats();
+  assert.equal(s.floorRenders, 1, 'the floor, once');
+  assert.ok(s.roomRenders > 1 && s.roomRenders <= 10, `the light ${s.roomRenders} times in 30 frames`);
+  // A cat in the patch: lit by it, its sprite not the one out of it.
+  const v = roomView(1920, 462);
+  const cam = cameraFor(v, 1, null);
+  let found = false;
+  for (let h = 9; h <= 15 && !found; h += 0.25) {
+    const now = Date.parse('2026-12-11T00:00:00Z') + h * 60 * MIN;
+    const b = beamFor({ hour: h + 1, code: 0, now }, madrid);
+    if (!b) continue;
+    const patches = patchesOf(v, 'estudio', b);
+    for (const a of sceneLayout(input({ now, sessions: demoSessions(noon) })).actors) {
+      const { at: foot } = actorPlace(v, a);
+      if (a.sill || !inPatch(patches, foot[0], foot[2])) continue;
+      const spec = specOf(a, undefined, '', input().words, '');
+      const lit = renderActor(cam, v, a, spec, 2, 0, { beam: b }).canvas.getContext('2d').getImageData(0, 0, 50, 50).data;
+      const plain = renderActor(cam, v, a, spec, 2, 0).canvas;
+      const px = (c: Uint8ClampedArray) => c.reduce((t, x) => t + x, 0);
+      assert.notEqual(px(lit), px(plain.getContext('2d').getImageData(0, 0, 50, 50).data));
+      found = true;
+      break;
+    }
+  }
+  assert.ok(found, 'a cat in the light at some hour');
 });
 
 test('3D room: the same scene as 2D, the same texts in the same order', () => {

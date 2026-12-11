@@ -27,6 +27,7 @@ import { buildCat, type CatLook, type CatSpec, type Gesture3, laptopDesk } from 
 import { type Camera, Frame, Kind, type Lighting, type Material, type Mesh, MeshBuilder, type Texture, type V3, blurMask, downsample, drawMesh, drawShadow, lookAt, project } from './three/raster.ts';
 import { box, compose, cylinder, ellipsoid, place, scaled, solid } from './three/shapes.ts';
 import type { Pose } from './cat.ts';
+import { type Beam, type WindowPlace, beamFor, floorPatches, inPatch, panesOf } from './sunlight.ts';
 import type { Words } from './words.ts';
 
 // ---------- The camera at rest ----------
@@ -440,7 +441,7 @@ function shadowReach(mb: MeshBuilder, L: Lighting, foot: V3, reach: number): V3[
  * is the 2D room as it is, and only the floor and what stands out of the
  * wall are rendered over it.
  */
-export function renderRoom(cam: Camera, width: number, height: number, v: RoomView, sky: Sky, room: RoomName, words: Words, level: SceneLight['level'], margin: { x: number; y: number } = { x: 0, y: 0 }): Canvas {
+export function renderRoom(cam: Camera, width: number, height: number, v: RoomView, sky: Sky, room: RoomName, words: Words, level: SceneLight['level'], margin: { x: number; y: number } = { x: 0, y: 0 }, beam: Beam | null = null): Canvas {
   const atRest = !margin.x && !margin.y;
   if (atRest) {
     const c = createCanvas(width, height);
@@ -449,9 +450,54 @@ export function renderRoom(cam: Camera, width: number, height: number, v: RoomVi
     drawRoom(x, v, height, sky, room, words);
     // The floor, the rug and the sill over it: they change with the light, not with the sky (rendered once for a day).
     x.drawImage(floors.get(`${width}x${height}|${v.RW}|${v.x0}|${room}|${level}`, () => renderFloor(cam, width, height, v, sky, room, words, level, margin)), 0, 0);
+    // The light through the window, over the floor: a few polygons, drawn again only when it changes visibly.
+    if (beam) drawBeam(x, cam, 0, 0, v, room, beam);
     return c;
   }
-  return renderFloor(cam, width, height, v, sky, room, words, level, margin);
+  const c = renderFloor(cam, width, height, v, sky, room, words, level, margin);
+  if (beam) drawBeam(c.getContext('2d'), cam, margin.x, margin.y, v, room, beam);
+  return c;
+}
+
+/** The patch of the window's light on the floor of the room (floor x, z). */
+export function patchesOf(v: RoomView, room: RoomName, beam: Beam): [number, number][][] {
+  return floorPatches(panesOf(room), beam, (x, y) => worldOf(v, x, y, WALL_S), REST.F * 0.4);
+}
+
+/**
+ * The window's light on the floor: each pane's patch seen from `cam`
+ * (offset by `ox`, `oy` pixels), soft at its edges (more with clouds),
+ * lightening what is under it in its colour.
+ */
+export function drawBeam(x: X, cam: Camera, ox: number, oy: number, v: RoomView, room: RoomName, beam: Beam): void {
+  const patches = patchesOf(v, room, beam);
+  if (!patches.length) return;
+  const k = cam.f / REST.F;
+  x.save();
+  x.beginPath();
+  for (const poly of patches) {
+    poly.forEach(([px, pz], i) => {
+      const q = project(cam, [px, 0, pz]);
+      if (i) x.lineTo(q.x + ox, q.y + oy);
+      else x.moveTo(q.x + ox, q.y + oy);
+    });
+    x.closePath();
+  }
+  const [r, g, b] = beam.color.map((c) => Math.round(c * 255));
+  x.filter = `blur(${Math.max(1, Math.round((2.5 + 26 * beam.soft) * k))}px)`;
+  x.globalCompositeOperation = 'screen';
+  x.fillStyle = `rgba(${r},${g},${b},${Math.min(0.85, beam.strength * (beam.moon ? 0.6 : 0.9))})`;
+  x.fill();
+  x.restore();
+}
+
+/** The room's light with the window's beam on a cat that sits in it: it lights the cat and its shadow goes the beam's way. */
+export function withBeam(L: Lighting, beam: Beam): Lighting {
+  const t = beam.toward;
+  const s = beam.strength * (beam.moon ? 0.6 : 0.9);
+  // Its way across the floor, but from higher up: a low sun's shadow would cross the whole room as a dark bar.
+  const up = Math.max(t[1], 0.75), l = Math.hypot(t[0], up, t[2]);
+  return { ...L, lights: [{ dir: [-t[0] / l, -up / l, -t[2] / l], color: beam.color.map((c) => c * s) as V3 }, ...L.lights] };
 }
 
 /** What `renderRoom` renders in 3D: at rest the floor and what stands out of the wall; moved, all of it. */
@@ -636,10 +682,10 @@ const stillLayers = new Map<string, StillLayer>();
  * gesture (`layer` names the cat at rest) only the moving parts are drawn
  * each frame, over the rest drawn once.
  */
-export function renderActor(cam: Camera, v: RoomView, a: Actor, spec: CatSpec, level: SceneLight['level'], fog: number, opts: { ss?: number; layer?: string; rest?: CatSpec } = {}): Sprite {
+export function renderActor(cam: Camera, v: RoomView, a: Actor, spec: CatSpec, level: SceneLight['level'], fog: number, opts: { ss?: number; layer?: string; rest?: CatSpec; beam?: Beam | null } = {}): Sprite {
   const { at, size } = actorPlace(v, a);
   const root = size === 1 ? place(at) : scaled(place(at), size);
-  const L = lightingFor(level, v);
+  const L = opts.beam ? withBeam(lightingFor(level, v), opts.beam) : lightingFor(level, v);
   const built = buildCat(spec, root);
   const moving = opts.layer && opts.rest ? movingParts(spec.gesture) : [];
   let still = moving.length ? stillLayers.get(opts.layer!) : undefined;
@@ -787,26 +833,40 @@ const fogOf = (a: Actor) => (a.sill ? 0.12 : (Math.round(a.z * 20) / 20) * 0.22)
  * The 3D painter of a frame `width`×`height`: the room and the cats seen
  * from the camera at rest, or moved (`camera`, see `paintMoved`).
  */
-export function painter3d(width: number, height: number, camera: CameraMove | null = null): Painter {
+export function painter3d(width: number, height: number, camera: CameraMove | null = null, window: WindowPlace | null = null): Painter {
   const v = roomView(width, height);
   const k = height / DESIGN_H;
   const moved = camera && camera.t > 0 && camera.t < 1 ? camera : null;
   const rest = cameraFor(v, k, null);
-  const sprite = (a: Actor, spec: CatSpec, level: SceneLight['level'], key: string, still: boolean, layer?: { key: string; spec: CatSpec }): Sprite =>
-    (still ? sprites : moving).get(key, () => renderActor(rest, v, a, spec, level, fogOf(a), layer ? { layer: layer.key, rest: layer.spec } : {}));
+  // The window's light of this frame (set when the room is painted, before the cats), and its patch on the floor.
+  let beam: Beam | null = null;
+  let patches: [number, number][][] = [];
+  /** The beam on this cat, if it sits in the patch (the sill cat is in front of the window, not under it). */
+  const beamOn = (a: Actor): Beam | null => {
+    if (!beam || a.sill) return null;
+    const { at } = actorPlace(v, a);
+    return inPatch(patches, at[0], at[2], 40) ? beam : null;
+  };
+  const sprite = (a: Actor, spec: CatSpec, level: SceneLight['level'], key: string, still: boolean, layer?: { key: string; spec: CatSpec }): Sprite => {
+    const b = beamOn(a);
+    return (still ? sprites : moving).get(b ? `${key}|${b.catKey}` : key, () => renderActor(rest, v, a, spec, level, fogOf(a), { ...(layer ? { layer: b ? `${layer.key}|${b.catKey}` : layer.key, rest: layer.spec } : {}), beam: b }));
+  };
   const where = (a: Actor) => `${a.x.toFixed(1)},${a.floorY.toFixed(1)},${a.scale.toFixed(3)},${a.sill ? 1 : 0}`;
   const p: Painter = {
     floorShadow: false,
     room(ctx: X, rv: RoomView, h: number, sky: Sky, room: RoomName, words: Words) {
       const level = lightLevel(sky);
-      const key = `${width}x${h}|${rv.RW}|${rv.x0}|${room}|${skyKey(sky)}|${words.notOnFriday}|${level}`;
+      beam = window && !OUTDOOR.has(room) ? beamFor(sky, window) : null;
+      patches = beam ? patchesOf(v, room, beam) : [];
+      if (beam && !patches.length) beam = null;
+      const key = `${width}x${h}|${rv.RW}|${rv.x0}|${room}|${skyKey(sky)}|${words.notOnFriday}|${level}|${beam?.key ?? '-'}`;
       if (!moved) {
-        ctx.drawImage(rooms.get(`${width}x${h}`, key, () => renderRoom(rest, width, h, rv, sky, room, words, level)), 0, 0);
+        ctx.drawImage(rooms.get(`${width}x${h}`, key, () => renderRoom(rest, width, h, rv, sky, room, words, level, undefined, beam)), 0, 0);
         return;
       }
       const st = stages.get(key, () => {
         const m = stageMargin(v, k);
-        return { canvas: renderRoom(rest, width, h, rv, sky, room, words, level, m), mx: m.x, my: m.y };
+        return { canvas: renderRoom(rest, width, h, rv, sky, room, words, level, m, beam), mx: m.x, my: m.y };
       });
       paintMoved(ctx, st, v, k, cameraFor(v, k, moved), room);
     },

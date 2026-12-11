@@ -18,6 +18,7 @@ import { ROOMS, type RoomName } from './room.ts';
 import { FORCED_KINDS, MOVE_SECONDS, candidates, gestureAt, placements, planGesture, significantMove, type GestureKind, type Placement } from './anim.ts';
 import { canPaintOn, lastBuiltSet, paintScene, renderScene, sceneLayout, surroundings, type Painter, type SceneInput, type SceneOptions } from './scene.ts';
 import { painter3d, type CameraMove } from './scene3d.ts';
+import { FACINGS } from './sunlight.ts';
 import { readShelf, type ShelfView } from './shelf.ts';
 import { addTrophy, loadTrophies, thisWeek } from './trophies.ts';
 import { filterProjects, sessionsOf, zombieMsOf, type SessionView } from './types.ts';
@@ -323,6 +324,28 @@ export function cameraPlan(now: number, every: number): AnimationPlan | null {
 
 const room3dOptions = t.object({
   ...roomOptions.props,
+  window: t.enum(FACINGS, {
+    default: 'auto',
+    label: { en: 'The window faces', es: 'La ventana da al', de: 'Das Fenster zeigt nach', 'zh-Hant': '窗戶朝向', 'zh-Hans': '窗户朝向' },
+    help: {
+      en: 'Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).',
+      es: 'Por dónde entra el sol: con la posición real del sol en el lugar de Ajustes, la luz en el suelo se inclina hacia un lado por la mañana y hacia el otro por la tarde. Automático: hacia el ecuador (al sur en el hemisferio norte).',
+      de: 'Woher die Sonne hereinkommt: Nach dem echten Sonnenstand am Ort aus den Einstellungen neigt sich der Lichtfleck auf dem Boden morgens zur einen und nachmittags zur anderen Seite. Automatisch: zum Äquator hin (im Norden nach Süden).',
+      'zh-Hant': '陽光從哪裡照進來：依照「設定」中地點的真實太陽位置，地板上的光斑早上斜向一邊，下午斜向另一邊。自動：朝向赤道（北半球朝南）。',
+      'zh-Hans': '阳光从哪里照进来：按照“设置”中地点的真实太阳位置，地板上的光斑上午斜向一边，下午斜向另一边。自动：朝向赤道（北半球朝南）。',
+    },
+    labels: {
+      auto: { en: 'Automatic', es: 'Automático', de: 'Automatisch', 'zh-Hant': '自動', 'zh-Hans': '自动' },
+      n: { en: 'North', es: 'Norte', de: 'Norden', 'zh-Hant': '北', 'zh-Hans': '北' },
+      ne: { en: 'Northeast', es: 'Noreste', de: 'Nordosten', 'zh-Hant': '東北', 'zh-Hans': '东北' },
+      e: { en: 'East', es: 'Este', de: 'Osten', 'zh-Hant': '東', 'zh-Hans': '东' },
+      se: { en: 'Southeast', es: 'Sureste', de: 'Südosten', 'zh-Hant': '東南', 'zh-Hans': '东南' },
+      s: { en: 'South', es: 'Sur', de: 'Süden', 'zh-Hant': '南', 'zh-Hans': '南' },
+      sw: { en: 'Southwest', es: 'Suroeste', de: 'Südwesten', 'zh-Hant': '西南', 'zh-Hans': '西南' },
+      w: { en: 'West', es: 'Oeste', de: 'Westen', 'zh-Hant': '西', 'zh-Hans': '西' },
+      nw: { en: 'Northwest', es: 'Noroeste', de: 'Nordwesten', 'zh-Hant': '西北', 'zh-Hans': '西北' },
+    },
+  }),
   camera: t.enum(['off', 'rare', 'often'] as const, {
     default: 'rare',
     label: { en: 'Camera moves', es: 'Movimientos de cámara', de: 'Kamerafahrten', 'zh-Hant': '鏡頭移動', 'zh-Hans': '镜头移动' },
@@ -377,7 +400,10 @@ export const room3d = defineWidget({
   render(g, ctx) {
     // Few colours (ink): the 3D light has nothing to say there, the 2D drawings are painted instead.
     const camera = cameraOf(ctx.anim);
-    paintRoomWidget(g, ctx, ctx.theme.id === 'ink' ? undefined : (w, h) => painter3d(w, h, camera));
+    const weather = ctx.sources['weather/current'] as Weather | undefined;
+    const lat = ctx.location?.latitude ?? weather?.latitude, lon = ctx.location?.longitude ?? weather?.longitude;
+    const window = { facing: ctx.options.window, ...(lat !== undefined && lon !== undefined ? { lat, lon } : {}) };
+    paintRoomWidget(g, ctx, ctx.theme.id === 'ink' ? undefined : (w, h) => painter3d(w, h, camera, window));
   },
   demo: roomDemo,
 });
