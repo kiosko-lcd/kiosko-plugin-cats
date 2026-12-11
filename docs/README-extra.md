@@ -18,3 +18,56 @@ Not here yet: the console game (needs the platformer of the agents plugin),
 the fireman (the heat tower is another tile), the week's LEGO trophies on the
 cabinet and the reactions to RAM, quota and network.
 
+
+### The room in 3D — `cats/room3d`
+
+The same room with volume: the same cats (each session keeps its coat and
+its agent's collar), the same sky in the window, the same goings-on (who
+comes forward, the laptops at the back, the sign boards, the bubbles, the
+gestures and their props, the shelf and the trophies), with light from the
+window by day and from the lamp at night, shadows on the floor, and a camera
+that now and then swings slowly round the room and comes back.
+
+![Cats room in 3D](room3d.png)
+
+![At night, in the attic](room3d-night.png)
+
+A camera move and three gestures, as the panel plays them: [room3d.webm](room3d.webm) (14 s).
+
+How it is made, and what it costs:
+
+- The cats, the boxes and the laptops are 3D models of rounded shapes,
+  rendered by a small renderer of its own (no GPU, no WebGL): depth buffer,
+  light per pixel, fur and stripes, eyes with their shine, soft shadows on
+  the floor. The back wall is the 2D room's picture; the floor, the rug and
+  the sill are rendered in 3D.
+- The camera at rest is the one the 2D room was drawn from, so every cat
+  stands exactly where the 2D one would, as big, and every tag, sign and
+  prop the 2D scene draws lands in its place.
+- Nothing is rendered twice: the floor once per light (day, dusk, night),
+  each cat once per pose and spot; a new sky in the window (every ten
+  minutes at most) only puts the 2D wall behind them again (about 10 ms),
+  and a still frame only composes them (2-3 ms at 1920×462). A gesture
+  renders only the parts that move (eyes, mouth, tail, ear), in the
+  rectangle where they fall, over the rest drawn once: 2-20 ms a frame.
+- A camera move does not render the room again: it is rendered once with a
+  margin around, and each frame takes the wall from it as a plane and the
+  floor in strips, each at its depth, and moves the cats with their spots
+  (about 3 ms a frame, after ~0.5 s for the first). Four seconds at 12 fps,
+  about every half hour (option `camera`: off, about every half hour, about
+  every ten minutes), at the same moment on every screen. Slow, small, no
+  flashes.
+- The first paint of a room costs about 0.8 s at 1920×462 (0.3 s at
+  800×480; the 2D room, 0.45 and 0.2 s). The renders are kept in memory:
+  under 16 MB at 1920×462. In a sandboxed Kiosko with real sessions on a
+  1920×462 bar, over 11 minutes with the camera every ten: the 3D room
+  3-4 % of one core and 320-340 MB of Kiosko's memory, the 2D one 2.6 %
+  and 311 MB (Kiosko alone, 0.3 % and 269 MB).
+
+Sizes: from 160×160 up. On a narrow panel it shows the cat that matters and
+counts the rest, as the 2D room does when cropped. On a few-colour theme
+(`ink`) the light has nothing to say: it paints the 2D drawings instead.
+
+| | |
+|---|---|
+| ![800×480](room3d-middle.png) | ![320×240](room3d-small.png) ![172×320](room3d-esp32.png) |
