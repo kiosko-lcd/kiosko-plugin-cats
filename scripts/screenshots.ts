@@ -1,5 +1,5 @@
 /**
- * The pictures of the 3D room in the README (docs/room3d*.png), painted by
+ * The pictures of the room in 3D (`view: '3d'`) in the README (docs/room3d*.png), painted by
  * Kiosko's own compositor with the sample data (four made-up sessions on
  * made-up projects) at the sizes panels have, and, with FRAMES, the frames
  * of a short clip: a camera move and a few gestures, as the panel plays them.
@@ -50,7 +50,7 @@ for (const [file, width, height, locale, themeId, options, hour, code] of shots)
   const cfg = normalize({ locale, theme: themeId });
   // The sample's sessions at that hour, and its weather with another sky if asked.
   const sources = code === undefined ? undefined : { 'agents/sessions': { sessions: demoSessions(at, locale), zombieMs: 15 * 60_000 }, 'weather/current': { ...demoWeather(at), code } };
-  const r = composeWidget({ cfg, registry, theme: themeById(themeId), type: 'cats/room3d', width, height, now: at, options, ...(sources ? { sources } : {}) });
+  const r = composeWidget({ cfg, registry, theme: themeById(themeId), type: 'cats/room', width, height, now: at, options: { view: '3d', ...options }, ...(sources ? { sources } : {}) });
   writeFileSync(join(out, file), r.canvas.toBuffer('image/png'));
   console.log(join(out, file));
 }
@@ -62,8 +62,8 @@ if (process.env.FRAMES) {
   const [width, height] = [1920, 462];
   const cfg = normalize({ locale: 'es', theme: 'midnight' });
   const theme = themeById('midnight');
-  const options = { room: 'estudio', camera: 'often' };
-  const inst = { id: 'w', type: 'cats/room3d', options };
+  const options = { view: '3d', room: 'estudio', camera: 'often' };
+  const inst = { id: 'w', type: 'cats/room', options };
   const page = { id: 'p', name: 'p', grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, gravity: 'none' as const, background: { color: theme.colors.bg }, tiles: [{ id: 't', x: 0, y: 0, w: 1, h: 1, widgets: [inst], rotateMs: 0, chrome: 'bare' as const }] };
   const frame = (plan: AnimationPlan | null, i: number) =>
     composePage({

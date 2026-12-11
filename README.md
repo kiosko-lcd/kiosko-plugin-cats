@@ -32,7 +32,7 @@ npm install --prefix ~/.config/kiosko/plugins kiosko-plugin-cats
 
 ### Cats room — `cats/room`
 
-Each AI agent session is a cat in a room with the real sky outside: the ones that need you come forward, the ones working sit at their laptops in the back.
+Each AI agent session is a cat in a room with the real sky outside: the ones that need you come forward, the ones working sit at their laptops in the back. Flat or in 3D, with light, shadows and a camera that moves now and then.
 
 ![Cats room](docs/room.png)
 
@@ -40,31 +40,15 @@ Uses: `agents/sessions`, `weather/current`.
 
 | Option | Type | Default | |
 |---|---|---|---|
+| `view` | `2d` \| `3d` | `"2d"` | View. Flat drawings, or the same room with volume: light and shadows, the sun through the window and a camera that moves now and then. On few colours (ink) it is always drawn flat. |
 | `room` | `rotate` \| `estudio` \| `cocina` \| `cabana` \| `atico` \| `oficina` \| `japonesa` \| `acuario` \| `arcade` \| `ventanal` \| `playa` \| `espacio` \| `antartida` \| `desierto` \| `bosque` | `"rotate"` | Room. Indoors or out, each with its own window, lamp and floor. |
 | `rooms` | list | `[]` | Rooms to rotate through. With "A different one every day". Empty: all of them. |
 | `projects` | list | `[]` | Projects. Which sessions get a cat. Empty: all. Project, repository or folder names or patterns, comma-separated: * matches anything, a leading ! leaves out (web-app, acme-*, !scratch). |
 | `column` | `none` \| `right` \| `left` \| `alternate` | `"none"` | Strip without cats. Keeps a strip of the floor free, like the old card column. "Alternate" swaps sides now and then, against burn-in. |
 | `shelf` | boolean | `true` | Week shelf. A cabinet at the back with a book per commit of yours this week and a binder per merged MR/PR. Read with git in the repos your sessions have been in. |
+| `window` | `auto` \| `n` \| `ne` \| `e` \| `se` \| `s` \| `sw` \| `w` \| `nw` | `"auto"` | The window faces. Only in 3D. Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere). |
+| `camera` | `off` \| `rare` \| `often` | `"rare"` | Camera moves. Only in 3D. Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still. |
 | `swapSidesMs` | duration (ms) | `3600000` | Swap sides every |
-
-### Cats room 3D — `cats/room3d`
-
-The cats room with volume: the same cats, the same sky and the same goings-on, with light and shadows, and a camera that moves now and then.
-
-![Cats room 3D](docs/room3d.png)
-
-Uses: `agents/sessions`, `weather/current`.
-
-| Option | Type | Default | |
-|---|---|---|---|
-| `room` | `rotate` \| `estudio` \| `cocina` \| `cabana` \| `atico` \| `oficina` \| `japonesa` \| `acuario` \| `arcade` \| `ventanal` \| `playa` \| `espacio` \| `antartida` \| `desierto` \| `bosque` | `"rotate"` | Room. Indoors or out, each with its own window, lamp and floor. |
-| `rooms` | list | `[]` | Rooms to rotate through. With "A different one every day". Empty: all of them. |
-| `projects` | list | `[]` | Projects. Which sessions get a cat. Empty: all. Project, repository or folder names or patterns, comma-separated: * matches anything, a leading ! leaves out (web-app, acme-*, !scratch). |
-| `column` | `none` \| `right` \| `left` \| `alternate` | `"none"` | Strip without cats. Keeps a strip of the floor free, like the old card column. "Alternate" swaps sides now and then, against burn-in. |
-| `shelf` | boolean | `true` | Week shelf. A cabinet at the back with a book per commit of yours this week and a binder per merged MR/PR. Read with git in the repos your sessions have been in. |
-| `swapSidesMs` | duration (ms) | `3600000` | Swap sides every |
-| `window` | `auto` \| `n` \| `ne` \| `e` \| `se` \| `s` \| `sw` \| `w` \| `nw` | `"auto"` | The window faces. Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere). |
-| `camera` | `off` \| `rare` \| `often` | `"rare"` | Camera moves. Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still. |
 
 ## Interludes
 
@@ -98,9 +82,11 @@ Not here yet: the console game (needs the platformer of the agents plugin),
 the fireman (the heat tower is another tile), the week's LEGO trophies on the
 cabinet and the reactions to RAM, quota and network.
 
-### The room in 3D — `cats/room3d`
+### The room in 3D — `view: 3d`
 
-The same room with volume: the same cats (each session keeps its coat and
+The room has two views, chosen per tile with the option `view` (in the
+editor, *View*): `2d`, the flat drawings (the default, as it has always
+been), or `3d`, the same room with volume: the same cats (each session keeps its coat and
 its agent's collar), the same sky in the window, the same goings-on (who
 comes forward, the laptops at the back, the sign boards, the bubbles, the
 gestures and their props, the shelf and the trophies), with light from the
@@ -165,9 +151,11 @@ The light changes slowly: it is drawn again when the sun has moved 2°
 1920×462; the cats in it, when it has moved 6°, about 150 ms), never in a
 still frame.
 
-Sizes: from 160×160 up. On a narrow panel it shows the cat that matters and
-counts the rest, as the 2D room does when cropped. On a few-colour theme
-(`ink`) the light has nothing to say: it paints the 2D drawings instead.
+Sizes: from 160×160 up, in either view. On a narrow panel it shows the cat
+that matters and counts the rest, as the 2D room does when cropped. On a
+few-colour theme (`ink`) the light has nothing to say: it paints the 2D
+drawings instead. The options `window` and `camera` count only in 3D. The
+template *Cats room in 3D* starts a page with the room in this view.
 
 | | |
 |---|---|

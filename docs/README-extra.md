@@ -19,9 +19,11 @@ the fireman (the heat tower is another tile), the week's LEGO trophies on the
 cabinet and the reactions to RAM, quota and network.
 
 
-### The room in 3D — `cats/room3d`
+### The room in 3D — `view: 3d`
 
-The same room with volume: the same cats (each session keeps its coat and
+The room has two views, chosen per tile with the option `view` (in the
+editor, *View*): `2d`, the flat drawings (the default, as it has always
+been), or `3d`, the same room with volume: the same cats (each session keeps its coat and
 its agent's collar), the same sky in the window, the same goings-on (who
 comes forward, the laptops at the back, the sign boards, the bubbles, the
 gestures and their props, the shelf and the trophies), with light from the
@@ -86,9 +88,11 @@ The light changes slowly: it is drawn again when the sun has moved 2°
 1920×462; the cats in it, when it has moved 6°, about 150 ms), never in a
 still frame.
 
-Sizes: from 160×160 up. On a narrow panel it shows the cat that matters and
-counts the rest, as the 2D room does when cropped. On a few-colour theme
-(`ink`) the light has nothing to say: it paints the 2D drawings instead.
+Sizes: from 160×160 up, in either view. On a narrow panel it shows the cat
+that matters and counts the rest, as the 2D room does when cropped. On a
+few-colour theme (`ink`) the light has nothing to say: it paints the 2D
+drawings instead. The options `window` and `camera` count only in 3D. The
+template *Cats room in 3D* starts a page with the room in this view.
 
 | | |
 |---|---|

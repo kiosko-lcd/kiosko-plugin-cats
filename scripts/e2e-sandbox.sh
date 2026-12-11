@@ -6,8 +6,8 @@
 # `reap` off, so nothing is written there. Three phases, Kiosko restarted
 # between them on the same sandbox folder:
 #
-#   1. room3d   the 3D room, the camera every ten minutes or so, for [minutes] (default 12);
-#   2. room     the 2D room, the same time: what the 3D one costs next to it;
+#   1. room3d   the room in its 3D view, the camera every ten minutes or so, for [minutes] (default 12);
+#   2. room     the room in its 2D view, the same time: what the 3D one costs next to it;
 #   3. nothing  no widget, 3 min: what Kiosko costs without the plugin's work.
 #
 # It saves frames, the plugins' state and the CPU and memory of Kiosko in
@@ -17,7 +17,7 @@
 #   scripts/e2e-sandbox.sh <kiosko checkout> <port> [agents plugin checkout] [minutes, default 12]
 #
 # PHASES="room3d" runs only those; KIOSKO_DEBUG=1 logs each animation played
-# (a camera move: `animating cats/room3d camera`).
+# (a camera move: `animating cats/room camera`).
 #
 # Run it under a memory cap:
 #   systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 scripts/e2e-sandbox.sh …
@@ -31,9 +31,9 @@ out="${E2E_OUT:-$dir/out}"; mkdir -p "$out"
 cli=(node --conditions=source "$kiosko/packages/server/src/cli.ts")
 home="$HOME"
 
-config() { # $1: the widget's type, or none
+config() { # $1: the room's view (2d, 3d), or none
   local tiles='[]'
-  [ "$1" != none ] && tiles='[{ "id": "t1", "x": 0, "y": 0, "w": 1, "h": 1, "chrome": "bare", "widgets": [{ "id": "cats", "type": "'"$1"'", "options": { "room": "estudio", "camera": "often" } }] }]'
+  [ "$1" != none ] && tiles='[{ "id": "t1", "x": 0, "y": 0, "w": 1, "h": 1, "chrome": "bare", "widgets": [{ "id": "cats", "type": "cats/room", "options": { "view": "'"$1"'", "room": "estudio", "camera": "often" } }] }]'
   cat > "$dir/config.json" <<EOF
 {
   "version": 1, "locale": "es", "theme": "midnight",
@@ -60,7 +60,7 @@ rsskb() { local p; for p in $(tree "$1"); do printf '%s %s KB %s\n' "$p" "$(awk 
 KIOSKO_SANDBOX="$dir" "${cli[@]}" plugins link "$plugin" >/dev/null
 KIOSKO_SANDBOX="$dir" "${cli[@]}" plugins link "$agents" >/dev/null
 
-phase() { # $1 name, $2 widget type or none, $3 minutes, $4 frames every n×10 s (0: none)
+phase() { # $1 name, $2 the room's view (2d, 3d) or none, $3 minutes, $4 frames every n×10 s (0: none)
   config "$2"
   /datos/tmp/kiosko-sandbox.sh "$kiosko" "$port" "$dir" -- --config "$dir/config.json" > "$dir/kiosko-$1.log" 2>&1 &
   local pid=$!
@@ -86,7 +86,7 @@ phase() { # $1 name, $2 widget type or none, $3 minutes, $4 frames every n×10 s
 }
 
 phases="${PHASES:-room3d room nothing}"
-case " $phases " in *" room3d "*) phase room3d cats/room3d "$minutes" 3;; esac
-case " $phases " in *" room "*) phase room cats/room "$minutes" 6;; esac
+case " $phases " in *" room3d "*) phase room3d 3d "$minutes" 3;; esac
+case " $phases " in *" room "*) phase room 2d "$minutes" 6;; esac
 case " $phases " in *" nothing "*) phase nothing none 3 0;; esac
 echo "frames, CPU and memory in $out; the sandbox folder $dir (rm -rf it when done)"
