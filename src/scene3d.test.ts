@@ -9,7 +9,7 @@ import { COATS, collarFor } from './cat.ts';
 import { DESIGN_H, HORIZON } from './layout.ts';
 import { cameraOf, cameraPlan, demoSessions, demoWeather, room, room3d, sunFor } from './index.ts';
 import { type SceneInput, paintScene, renderScene, roomView, sceneLayout } from './scene.ts';
-import { REST, WALL_Z, actorPlace, cache3dStats, cameraFor, forget3d, movingParts, painter3d, worldOf } from './scene3d.ts';
+import { REST, WALL_Z, actorPlace, cache3dStats, cameraFor, dirtyRect, forget3d, movingParts, painter3d, worldOf } from './scene3d.ts';
 import { buildCat, type Pose3 } from './three/cat3d.ts';
 import { Frame, Kind, MeshBuilder, drawMesh, lookAt, project, type Lighting, type V3 } from './three/raster.ts';
 import { place } from './three/shapes.ts';
@@ -92,6 +92,25 @@ test('3D cats: every pose builds, and a gesture moves only its parts', () => {
   assert.deepEqual(movingParts(undefined), []);
 });
 
+test('3D gesture: a frame brings down to pixels again only the rectangle where the moving part falls', () => {
+  const look = { coat: COATS.humo!, collar: collarFor('claude'), pupil: 0.3, seed: 7 };
+  const v = roomView(1920, 462);
+  const cam = cameraFor(v, 1, null);
+  const cat = buildCat({ pose: 'cartel', looks: [look], gesture: { swing: 0.6 } }, place([960, 0, REST.F * 1.1])).mb;
+  const whole = { x: 600, y: 100, w: 700, h: 362, ss: 2 };
+  const tail = cat.build((p) => p === 'tail');
+  const r = dirtyRect(cam, whole, tail)!;
+  assert.ok(r[0] >= 0 && r[1] >= 0 && r[2] <= whole.w && r[3] <= whole.h, 'inside the sprite');
+  assert.ok((r[2] - r[0]) * (r[3] - r[1]) < (whole.w * whole.h) / 4, 'a small part of it');
+  // Every vertex of the tail falls inside.
+  for (const i of tail.idx) {
+    const q = project(cam, [tail.pos[i * 3]!, tail.pos[i * 3 + 1]!, tail.pos[i * 3 + 2]!]);
+    assert.ok(q.x - whole.x >= r[0] && q.x - whole.x <= r[2] && q.y - whole.y >= r[1] && q.y - whole.y <= r[3]);
+  }
+  // Nothing of it in the sprite: nothing to do.
+  assert.equal(dirtyRect(cam, { ...whole, x: 5000 }, tail), null);
+});
+
 test('3D room: a still frame renders nothing again, only composes what it keeps', () => {
   forget3d();
   renderScene(input({ painter: painter3d(1920, 462) }));
@@ -104,6 +123,20 @@ test('3D room: a still frame renders nothing again, only composes what it keeps'
   assert.equal(after.roomRenders, 1);
   assert.equal(after.spriteRenders, 4);
   assert.ok(after.bytes < 16 * 1024 * 1024, `kept ${after.bytes} bytes`);
+});
+
+test('3D room: a new sky in the same light composes the floor again, it does not render it', () => {
+  forget3d();
+  renderScene(input({ painter: painter3d(1920, 462) }));
+  assert.deepEqual([cache3dStats().roomRenders, cache3dStats().floorRenders], [1, 1]);
+  // Every ten minutes the sky in the window changes; the light of the room (day) does not.
+  for (const min of [11, 22, 33]) renderScene(input({ now: T0 + min * MIN, painter: painter3d(1920, 462) }));
+  const s = cache3dStats();
+  assert.ok(s.roomRenders > 1, 'the sky changed');
+  assert.equal(s.floorRenders, 1, 'the floor, once');
+  // At night, another light: the floor again.
+  renderScene(input({ now: T0 + 12 * 60 * MIN, painter: painter3d(1920, 462) }));
+  assert.equal(cache3dStats().floorRenders, 2);
 });
 
 test('3D room: the same scene as 2D, the same texts in the same order', () => {

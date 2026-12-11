@@ -157,7 +157,7 @@ function roomPicture(v: RoomView, height: number, sky: Sky, room: RoomName, word
  * none, when it is drawn as it is behind), the floor, the side walls and
  * the sill.
  */
-export function roomMesh(v: RoomView, height: number, sky: Sky, room: RoomName, picture: Canvas | null): MeshBuilder {
+export function roomMesh(v: RoomView, height: number, sky: Sky, room: RoomName, picture: Canvas | null, sides = true): MeshBuilder {
   const mb = new MeshBuilder();
   const k = height / DESIGN_H;
   const T = THEMES[room];
@@ -202,7 +202,7 @@ export function roomMesh(v: RoomView, height: number, sky: Sky, room: RoomName, 
     ring(0.93, rgb(rug[1]), 1);
     ring(0.88, rgb(rug[0]), 1.5);
   }
-  if (!outdoor) {
+  if (!outdoor && sides) {
     // Side walls, out of sight at rest: a moving camera sees them instead of the void.
     const dim = (h: string): V3 => rgb(h).map((c) => c * (0.55 + 0.45 * DL)) as V3;
     const sideM: Material = { kind: Kind.Plain, twoSided: true };
@@ -217,6 +217,8 @@ export function roomMesh(v: RoomView, height: number, sky: Sky, room: RoomName, 
         mb.tri(ids[0]!, ids[2]!, ids[3]!, m);
       }
     }
+  }
+  if (!outdoor) {
     // The window sill, out of the wall: where the sill cat sleeps.
     const sl = worldOf(v, WINDOW.x - 10, 226, WALL_S), sr = worldOf(v, WINDOW.x + WINDOW.w + 10, 240, WALL_S);
     const sillC = rgb(T.sill);
@@ -287,6 +289,11 @@ function rasterize(cam: Camera, r: Region, meshes: Mesh[], L: Lighting, base?: F
 
 /** The frame down to output pixels, the shadow under it, as a canvas. */
 function finish(fb: Frame, r: Region, shadow: Uint8Array | null, opaque = false): Canvas {
+  return toCanvas(pixelsOf(fb, r, shadow, opaque), r.w, r.h);
+}
+
+/** The frame down to output pixels with the shadow under it (`shadow`: one alpha per output pixel). */
+function pixelsOf(fb: Frame, r: Region, shadow: Uint8Array | null, opaque = false): Uint8ClampedArray {
   const rgba = r.ss > 1 ? downsample(fb.rgba, fb.w, fb.h, r.ss) : fb.rgba.slice();
   if (shadow) {
     // Under what was drawn, the shadow: black at its alpha.
@@ -305,12 +312,70 @@ function finish(fb: Frame, r: Region, shadow: Uint8Array | null, opaque = false)
     }
   }
   if (opaque) for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
-  const c = createCanvas(r.w, r.h);
+  return rgba;
+}
+
+function toCanvas(rgba: Uint8ClampedArray, w: number, h: number): Canvas {
+  const c = createCanvas(w, h);
   const x = c.getContext('2d');
-  const d = x.createImageData(r.w, r.h);
+  const d = x.createImageData(w, h);
   d.data.set(rgba);
   x.putImageData(d, 0, 0);
   return c;
+}
+
+/**
+ * Where in region `r` (output pixels, [x0, y0, x1, y1) clamped to it) the
+ * triangles of `m` fall; null if nowhere.
+ */
+export function dirtyRect(cam: Camera, r: Region, m: Mesh): [number, number, number, number] | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const seen = new Uint8Array(m.pos.length / 3);
+  for (const i of m.idx) {
+    if (seen[i]) continue;
+    seen[i] = 1;
+    const q = project(cam, [m.pos[i * 3]!, m.pos[i * 3 + 1]!, m.pos[i * 3 + 2]!]);
+    if (q.z < cam.near) continue;
+    x0 = Math.min(x0, q.x);
+    y0 = Math.min(y0, q.y);
+    x1 = Math.max(x1, q.x);
+    y1 = Math.max(y1, q.y);
+  }
+  // A pixel more each side: the box filter and the rounding.
+  const a = Math.max(0, Math.floor(x0 - r.x) - 2), b = Math.max(0, Math.floor(y0 - r.y) - 2);
+  const c = Math.min(r.w, Math.ceil(x1 - r.x) + 2), d = Math.min(r.h, Math.ceil(y1 - r.y) + 2);
+  return c > a && d > b ? [a, b, c, d] : null;
+}
+
+/**
+ * A gesture's frame: the still cat's pixels, and in the rectangle where the
+ * moving parts fall, those parts rendered over the still ones (their depth
+ * kept) and brought down to output pixels again. The rest of the sprite is
+ * not touched: it is the same as the still one.
+ */
+function gestureFrame(cam: Camera, still: StillLayer, m: Mesh, L: Lighting): Uint8ClampedArray {
+  const { r, fb: base } = still;
+  const rgba = still.out!.slice();
+  const d = dirtyRect(cam, r, m);
+  if (!d) return rgba;
+  const [dx0, dy0, dx1, dy1] = d;
+  const sub: Region = { x: r.x + dx0, y: r.y + dy0, w: dx1 - dx0, h: dy1 - dy0, ss: r.ss };
+  // The still frame's pixels under the rectangle, then the moving parts over them.
+  const fb = new Frame(sub.w * r.ss, sub.h * r.ss);
+  for (let y = 0; y < fb.h; y++) {
+    const from = (dy0 * r.ss + y) * base.w + dx0 * r.ss;
+    fb.rgba.set(base.rgba.subarray(from * 4, (from + fb.w) * 4), y * fb.w * 4);
+    fb.depth.set(base.depth.subarray(from, from + fb.w), y * fb.w);
+  }
+  drawMesh(fb, regionCam(cam, sub), m, L);
+  let shadow: Uint8Array | null = null;
+  if (still.shadow) {
+    shadow = new Uint8Array(sub.w * sub.h);
+    for (let y = 0; y < sub.h; y++) shadow.set(still.shadow.subarray((dy0 + y) * r.w + dx0, (dy0 + y) * r.w + dx1), y * sub.w);
+  }
+  const px = pixelsOf(fb, sub, shadow);
+  for (let y = 0; y < sub.h; y++) rgba.set(px.subarray(y * sub.w * 4, (y + 1) * sub.w * 4), ((dy0 + y) * r.w + dx0) * 4);
+  return rgba;
 }
 
 /** Where the projected mesh falls, in pixels: [x0, y0, x1, y1]. */
@@ -376,10 +441,26 @@ function shadowReach(mb: MeshBuilder, L: Lighting, foot: V3, reach: number): V3[
  * wall are rendered over it.
  */
 export function renderRoom(cam: Camera, width: number, height: number, v: RoomView, sky: Sky, room: RoomName, words: Words, level: SceneLight['level'], margin: { x: number; y: number } = { x: 0, y: 0 }): Canvas {
+  const atRest = !margin.x && !margin.y;
+  if (atRest) {
+    const c = createCanvas(width, height);
+    const x = c.getContext('2d');
+    // The 2D room, the same picture (and the same cache) as the 2D scene's.
+    drawRoom(x, v, height, sky, room, words);
+    // The floor, the rug and the sill over it: they change with the light, not with the sky (rendered once for a day).
+    x.drawImage(floors.get(`${width}x${height}|${v.RW}|${v.x0}|${room}|${level}`, () => renderFloor(cam, width, height, v, sky, room, words, level, margin)), 0, 0);
+    return c;
+  }
+  return renderFloor(cam, width, height, v, sky, room, words, level, margin);
+}
+
+/** What `renderRoom` renders in 3D: at rest the floor and what stands out of the wall; moved, all of it. */
+function renderFloor(cam: Camera, width: number, height: number, v: RoomView, sky: Sky, room: RoomName, words: Words, level: SceneLight['level'], margin: { x: number; y: number }): Canvas {
   const L = lightingFor(level, v);
   const r: Region = { x: -margin.x, y: -margin.y, w: width + 2 * margin.x, h: height + 2 * margin.y, ss: 1 };
   const atRest = !margin.x && !margin.y;
-  const mb = roomMesh(v, height, sky, room, atRest ? null : roomPicture(v, height, sky, room, words));
+  // At rest the side walls are out of sight (and the only part that follows the sky's daylight): not rendered.
+  const mb = roomMesh(v, height, sky, room, atRest ? null : roomPicture(v, height, sky, room, words), !atRest);
   const fb = new Frame(r.w, r.h);
   if (!atRest) {
     // Out of the room (above the wall, past its ends): the wall's own colour, not black.
@@ -394,14 +475,7 @@ export function renderRoom(cam: Camera, width: number, height: number, v: RoomVi
     // The wall stands at its depth for what is in front of it (the sill), and lets the floor be drawn below the horizon.
     fb.depth.fill(1 / WALL_Z);
   }
-  const out = finish(rasterize(cam, r, [mb.build()], L, fb), r, null, !atRest);
-  if (!atRest) return out;
-  const c = createCanvas(width, height);
-  const x = c.getContext('2d');
-  // The 2D room, the same picture (and the same cache) as the 2D scene's.
-  drawRoom(x, v, height, sky, room, words);
-  x.drawImage(out, 0, 0);
-  return c;
+  return finish(rasterize(cam, r, [mb.build()], L, fb), r, null, !atRest);
 }
 
 // ---------- The camera move ----------
@@ -551,6 +625,8 @@ interface StillLayer {
   r: Region;
   shadow: Uint8Array | null;
   foot: V3;
+  /** Its output pixels, shadow included (only for a gesture's still parts). */
+  out?: Uint8ClampedArray;
 }
 const stillLayers = new Map<string, StillLayer>();
 
@@ -582,7 +658,7 @@ export function renderActor(cam: Camera, v: RoomView, a: Actor, spec: CatSpec, l
     const keep = moving.length ? (p: string) => !moving.includes(p) : undefined;
     const fb = rasterize(cam, r, [restBuilt.mb.build(keep)], L);
     const shadow = casters.length ? shadowMask(cam, r, casters.map((c) => c.build()), L, a.pose === 'schrodinger' || a.pose === 'caja' ? null : at) : null;
-    still = { fb, r, shadow, foot: at };
+    still = { fb, r, shadow, foot: at, ...(moving.length ? { out: pixelsOf(fb, r, shadow) } : {}) };
     if (moving.length) {
       // One cat moving at a time: the layer of the one before is no longer needed.
       stillLayers.clear();
@@ -590,8 +666,7 @@ export function renderActor(cam: Camera, v: RoomView, a: Actor, spec: CatSpec, l
     }
   }
   const { r } = still;
-  const fb = moving.length ? rasterize(cam, r, [built.mb.build((p) => moving.includes(p))], L, still.fb) : still.fb;
-  const canvas = finish(fb, r, still.shadow);
+  const canvas = moving.length ? toCanvas(gestureFrame(cam, still, built.mb.build((p) => moving.includes(p)), L), r.w, r.h) : finish(still.fb, r, still.shadow);
   const c = canvas.getContext('2d');
   // Whiskers: thin lines, drawn as lines.
   c.lineCap = 'round';
@@ -677,6 +752,8 @@ class Rooms {
   }
 }
 const rooms = new Rooms();
+// The floor of the room at rest per size, room and light (see `renderRoom`): a new sky only composes it again.
+const floors = new Lru<Canvas>(4);
 const sprites = new Lru<Sprite>(32);
 // A gesture's poses and a walk: their own cache, not to push the still cats out.
 const moving = new Lru<Sprite>(24);
@@ -684,20 +761,21 @@ const moving = new Lru<Sprite>(24);
 const stages = new Lru<Stage>(1);
 
 /** For tests and diagnostics: what is kept and how often it had to be rendered. */
-export function cache3dStats(): { rooms: number; roomRenders: number; stages: number; stageRenders: number; sprites: number; spriteRenders: number; movingRenders: number; bytes: number } {
+export function cache3dStats(): { rooms: number; roomRenders: number; floorRenders: number; stages: number; stageRenders: number; sprites: number; spriteRenders: number; movingRenders: number; bytes: number } {
   const px = (c: Canvas) => c.width * c.height * 4;
   let bytes = 0;
   for (const c of rooms.values()) bytes += px(c);
+  for (const c of floors.values()) bytes += px(c);
   for (const st of stages.values()) bytes += px(st.canvas);
   for (const s of sprites.values()) bytes += px(s.canvas);
   for (const s of moving.values()) bytes += px(s.canvas);
-  for (const l of stillLayers.values()) bytes += l.fb.rgba.length * 2;
-  return { rooms: rooms.size, roomRenders: rooms.misses, stages: stages.size, stageRenders: stages.misses, sprites: sprites.size, spriteRenders: sprites.misses, movingRenders: moving.misses, bytes };
+  for (const l of stillLayers.values()) bytes += l.fb.rgba.length * 2 + (l.out?.length ?? 0);
+  return { rooms: rooms.size, roomRenders: rooms.misses, floorRenders: floors.misses, stages: stages.size, stageRenders: stages.misses, sprites: sprites.size, spriteRenders: sprites.misses, movingRenders: moving.misses, bytes };
 }
 
 /** For the tests: forget everything rendered, as a new thread would start. */
 export function forget3d(): void {
-  for (const c of [rooms, sprites, moving, stages]) c.clear();
+  for (const c of [rooms, floors, sprites, moving, stages]) c.clear();
   boxTextures.clear();
   stillLayers.clear();
 }
