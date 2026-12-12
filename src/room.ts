@@ -400,7 +400,7 @@ export function resolveRoom(setting: string | undefined, now: number, among: rea
   return (ROOMS as readonly string[]).includes(setting ?? '') ? (setting as RoomName) : roomFor(now, among);
 }
 
-interface Theme {
+export interface Theme {
   /** Wall: top and bottom, by day; at night it darkens by itself. */
   wall: [string, string];
   frame: string;
@@ -411,7 +411,7 @@ interface Theme {
   floorColors: [string, string];
 }
 
-const THEMES: Record<RoomName, Theme> = {
+export const THEMES: Record<RoomName, Theme> = {
   estudio: { wall: ['#4A5266', '#5E6478'], frame: '#5E4630', sill: '#7A5A3C', lamp: 'aplique', floor: 'tarima', floorColors: ['#3E2C1E', '#6E4E32'] },
   cocina: { wall: ['#E8DCC4', '#D8C8A8'], frame: '#F4F0E6', sill: '#E4DCCB', curtains: '#D9534F', lamp: 'colgante', floor: 'baldosa', floorColors: ['#2A2A30', '#E8E4DA'] },
   cabana: { wall: ['#6B4A2B', '#7A5634'], frame: '#3E2A18', sill: '#4A3220', curtains: '#8C2F2F', lamp: 'farol', floor: 'tablones', floorColors: ['#4A301C', '#7A5230'] },
@@ -1656,9 +1656,14 @@ function floor(c: X, T: Theme, W: number, H: number): void {
   }
 }
 
+/** The rug of a room, if it has one: its colour and its border's. */
+export function rugColors(room: RoomName): [string, string] | null {
+  return room === 'cabana' ? ['#8C2F2F', '#C8A060'] : room === 'arcade' ? ['#3A1A5A', '#FF3CC8'] : room === 'estudio' ? ['#5A2E3A', '#C8A060'] : null;
+}
+
 /** Rug in the center, in the rooms that have one. */
 function rug(c: X, room: RoomName, W: number, H: number): void {
-  const col = room === 'cabana' ? ['#8C2F2F', '#C8A060'] : room === 'arcade' ? ['#3A1A5A', '#FF3CC8'] : room === 'estudio' ? ['#5A2E3A', '#C8A060'] : null;
+  const col = rugColors(room);
   if (!col) return;
   c.save();
   c.translate(W * 0.42, H - 60);

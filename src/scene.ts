@@ -84,6 +84,28 @@ export interface SceneInput {
   extra?: Pick<Surroundings, 'usageHigh' | 'offline' | 'memLevel'>;
   /** The usage of the busiest window, 0..1 (the piggy bank gesture). */
   usagePct?: number;
+  /** Who paints the room and the cats; without one, the 2D drawings (see scene3d.ts for the 3D one). */
+  painter?: Painter | null;
+}
+
+/**
+ * What paints the room and the cats of the scene. The 2D scene is the one
+ * without it; the 3D room (scene3d.ts) brings its own: the same scene,
+ * gestures and props, with the room and the cats rendered in 3D.
+ */
+export interface Painter {
+  /** The room behind everything, on the whole canvas (pixel coordinates). */
+  room(ctx: X, v: RoomView, height: number, sky: Sky, room: RoomName, words: Words): void;
+  /** A cat (or pair, or box) ready to compose, its foot point at (`ox`, `oy`). Same arguments as the 2D `sprite`. */
+  sprite(a: Actor, k: number, pose: Pose | undefined, light: Light, flavor: string, words: Words, variant: string): Sprite;
+  /** The cat of the mad dash, at `scale`. */
+  runner(a: Actor, k: number, scale: number, stretch: number, light: Light): Sprite;
+  /** The soft 2D shadow under each cat: off when the sprites carry their own. */
+  floorShadow: boolean;
+  /** Where a point of the floor at scale `s` (design units) is in this frame: the camera may have moved. */
+  move?(x: number, y: number, s: number, sill: boolean): { x: number; y: number; s: number };
+  /** The back wall's place in this frame, as a 2D transform of design units (a, b, c, d, e, f). */
+  wall?: [number, number, number, number, number, number];
 }
 
 /** Design width of the card column, when one is kept free. */
@@ -139,7 +161,7 @@ class Lru<V> {
   }
 }
 
-interface Sprite {
+export interface Sprite {
   canvas: Canvas;
   ox: number;
   oy: number;
@@ -278,8 +300,12 @@ function spriteBox(a: Actor, k: number): { w: number; h: number; ox: number; oy:
   return { w: Math.max(1, Math.ceil((R - L + PAD * 2) * s)), h: Math.max(1, Math.ceil((TOP + BOTTOM) * s)), ox: (PAD - L) * s, oy: TOP * s };
 }
 
+/** Who paints this frame's room and cats (see `Painter`), null for the 2D drawings. */
+let painter: Painter | null = null;
+
 /** The cat already painted at its scale and with its haze, ready to compose. */
 function sprite(a: Actor, k: number, pose: Pose | undefined, light: Light, flavor: string, words: Words, variant = ''): Sprite {
+  if (painter) return painter.sprite(a, k, pose, light, flavor, words, variant);
   const fog = a.sill ? 0.2 : Math.round(a.z * 20) / 20 * 0.38;
   const s = a.scale * k;
   const blur = blurFor(a);
@@ -315,6 +341,7 @@ function sprite(a: Actor, k: number, pose: Pose | undefined, light: Light, flavo
 
 /** The cat of the mad dash, at the scale of its spot: two drawings (stretched and gathered). */
 function runnerSprite(a: Actor, k: number, scale: number, stretch: number, light: Light): Sprite {
+  if (painter) return painter.runner(a, k, scale, stretch, light);
   const s = Math.round(scale * 20) / 20 * k;
   const r0 = a.records[0]!;
   const key = ['carrera', a.coats[0], seedOf(r0), r0.provider, s.toFixed(3), stretch, `${light.level}${light.side}`].join('|');
@@ -673,6 +700,15 @@ export function canPaintOn(g: X, x: number, y: number): boolean {
  * the scene.
  */
 export function paintScene(ctx: X, x0: number, y0: number, input: SceneInput): void {
+  painter = input.painter ?? null;
+  try {
+    paintFrame(ctx, x0, y0, input);
+  } finally {
+    painter = null;
+  }
+}
+
+function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
   const { width, height, now, words, options } = input;
   // The little texts painted by the props speak the panel's language.
   usePropTexts(propTextsFor(words.lang));
@@ -704,9 +740,16 @@ export function paintScene(ctx: X, x0: number, y0: number, input: SceneInput): v
   const sky = skyOf(now, weather, input.sun);
   const theme = resolveRoom(options.room, now, options.rooms);
   const inSpace = theme === 'espacio';
-  drawRoom(ctx, v, height, sky, theme, words);
+  if (painter) painter.room(ctx, v, height, sky, theme, words);
+  else drawRoom(ctx, v, height, sky, theme, words);
 
   toDesign();
+  // What hangs on the back wall or stands against it follows the wall when the camera moves (3D).
+  const wallT = painter?.wall;
+  if (wallT) {
+    ctx.save();
+    ctx.transform(...wallT);
+  }
   const cp = clockPos(RW);
   wallClock(ctx, cp.x, cp.y, cp.r, d);
   if (weather) {
@@ -734,6 +777,7 @@ export function paintScene(ctx: X, x0: number, y0: number, input: SceneInput): v
   // RAM llena: cajas contra la pared del fondo, detrás de todos.
   const mem = around.memLevel ?? 0;
   if (mem > 0) boxPile(ctx, L.zone.lo + MARGIN + 330, L.zone.hi - 60, floorAt(0.97), mem);
+  if (wallT) ctx.restore();
   // Con la RAM al límite, el gato más cercano queda emparedado.
   const walled = mem >= 3 ? [...L.actors].filter((x) => x.pose !== 'cartel' && !x.sill).sort((p, q) => q.scale - p.scale)[0] : undefined;
   // Dónde queda cada sesión (su cabeza, si es una pareja), para los gestos entre dos.
@@ -777,14 +821,14 @@ export function paintScene(ctx: X, x0: number, y0: number, input: SceneInput): v
     const g = live && live.id === a.records[0]!.session_id ? live : null;
     const from = mv?.from[a.records[0]!.session_id];
     const e = mv ? ease(mv.t) : 1;
-    const vs = from ? from.scale + (a.scale - from.scale) * e : a.scale;
+    let vs = from ? from.scale + (a.scale - from.scale) * e : a.scale;
     // Pasitos: si cambia de profundidad, bota un poco al andar.
     const hop = from && mv && Math.abs(from.z - a.z) >= 0.05 ? Math.abs(Math.sin(Math.PI * mv.t * 4)) * 10 * vs : 0;
     // Con reunión encima, el que se arregla la corbata se acerca a la puerta y vuelve.
     const toDoor = g?.kind === 'corbata' ? Math.sin(Math.PI * g.t) * (DOOR_X - a.x) * 0.75 : 0;
     // Sobredosis de café: un desfase de 2 px a izquierda y derecha, frame a frame.
     const jitter = g?.kind === 'temblor' ? (Math.round(g.t * DURATION.temblor * 6) % 2 ? 2 : -2) / k : 0;
-    const vx = (from ? from.x + (a.x - from.x) * e : a.x) + toDoor + jitter + (corroF > 0 && !a.sill ? (corroAt(a).x - a.x) * corroF : 0);
+    let vx = (from ? from.x + (a.x - from.x) * e : a.x) + toDoor + jitter + (corroF > 0 && !a.sill ? (corroAt(a).x - a.x) * corroF : 0);
     // Trueno: todos dan un saltito a la vez.
     const jump = live?.kind === 'trueno' ? Math.sin(Math.PI * Math.max(0, Math.min(1, (live.t - 0.1) / 0.6))) * 26 * vs
       // Y el que pisa una pieza de Lego en un merge con conflicto.
@@ -796,10 +840,17 @@ export function paintScene(ctx: X, x0: number, y0: number, input: SceneInput): v
     const drift = live?.kind === 'ingravidez' ? Math.sin(TAU_R * live.t) : 0;
     const lift = inSpace && !a.sill ? (40 + (seedA % 60) + drift * 18) * vs : 0;
     const tilt = inSpace && !a.sill ? ((seedA >> 3) % 11 - 5) * 0.012 + drift * 0.04 : 0;
-    const vy = vy0 - jump - lift + (corroF > 0 && !a.sill ? (corroAt(a).y - a.floorY) * corroF : 0);
+    let vy = vy0 - jump - lift + (corroF > 0 && !a.sill ? (corroAt(a).y - a.floorY) * corroF : 0);
+    // When the camera moves (3D), the cat goes where its spot goes, as much bigger as it comes nearer.
+    if (painter?.move) {
+      const m = painter.move(vx, vy, vs, !!a.sill);
+      vx = m.x;
+      vy = m.y;
+      vs = m.s;
+    }
     const side: Light['side'] = lx >= a.x ? 1 : -1;
     // Sombra en el suelo, alargada hacia el lado contrario de la luz.
-    if (!a.sill && !inSpace) {
+    if (!a.sill && !inSpace && painter?.floorShadow !== false) {
       toDesign();
       ctx.save();
       ctx.translate(vx - side * 60 * vs, vy + hop + 3);

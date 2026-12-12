@@ -9,7 +9,7 @@
     "zh-Hant": "貓咪房間",
     "zh-Hans": "猫咪房间"
   },
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": {
     "en": "Your AI agent sessions as cats in a room: what needs you comes forward. From aimonitor.",
     "es": "Tus sesiones de agentes IA como gatos en una habitación: lo que te reclama se acerca. De aimonitor.",
@@ -45,7 +45,8 @@
     "codex",
     "qwen",
     "kimi",
-    "illustration"
+    "illustration",
+    "3d"
   ],
   "permissions": {
     "exec": [
@@ -76,11 +77,11 @@
         "zh-Hans": "猫咪房间"
       },
       "description": {
-        "en": "Each AI agent session is a cat in a room with the real sky outside: the ones that need you come forward, the ones working sit at their laptops in the back.",
-        "es": "Cada sesión de un agente IA es un gato en una habitación con el cielo de verdad: los que te necesitan se acercan y los que trabajan se quedan al fondo con su portátil.",
-        "de": "Jede Sitzung eines KI-Agenten ist eine Katze in einem Zimmer mit dem echten Himmel draußen: Wer dich braucht, kommt nach vorn; wer arbeitet, sitzt hinten am Laptop.",
-        "zh-Hant": "每個 AI 代理工作階段都是一隻貓，待在窗外是真實天空的房間裡：需要你的貓會走到前面，正在工作的則坐在後面對著筆電。",
-        "zh-Hans": "每个 AI 智能体会话都是一只猫，待在窗外是真实天空的房间里：需要你的猫会走到前面，正在工作的则坐在后面对着笔记本电脑。"
+        "en": "Each AI agent session is a cat in a room with the real sky outside: the ones that need you come forward, the ones working sit at their laptops in the back. Flat or in 3D, with light, shadows and a camera that moves now and then.",
+        "es": "Cada sesión de un agente IA es un gato en una habitación con el cielo de verdad: los que te necesitan se acercan y los que trabajan se quedan al fondo con su portátil. Plana o en 3D, con luz, sombras y una cámara que se mueve de vez en cuando.",
+        "de": "Jede Sitzung eines KI-Agenten ist eine Katze in einem Zimmer mit dem echten Himmel draußen: Wer dich braucht, kommt nach vorn; wer arbeitet, sitzt hinten am Laptop. Flach oder in 3D, mit Licht, Schatten und einer Kamera, die sich ab und zu bewegt.",
+        "zh-Hant": "每個 AI 代理工作階段都是一隻貓，待在窗外是真實天空的房間裡：需要你的貓會走到前面，正在工作的則坐在後面對著筆電。可選平面或 3D，3D 有光影，鏡頭還會不時移動。",
+        "zh-Hans": "每个 AI 智能体会话都是一只猫，待在窗外是真实天空的房间里：需要你的猫会走到前面，正在工作的则坐在后面对着笔记本电脑。可选平面或 3D，3D 有光影，镜头还会不时移动。"
       },
       "icon": "cat",
       "category": "scene",
@@ -91,12 +92,13 @@
         "codex",
         "qwen",
         "kimi",
-        "illustration"
+        "illustration",
+        "3d"
       ],
       "size": {
         "min": {
-          "w": 960,
-          "h": 300
+          "w": 160,
+          "h": 160
         },
         "preferred": {
           "w": 1920,
@@ -110,16 +112,61 @@
       ],
       "options": {
         "default": {
+          "view": "2d",
           "room": "rotate",
           "rooms": [],
           "projects": [],
           "column": "none",
           "shelf": true,
+          "window": "auto",
+          "camera": "rare",
           "swapSidesMs": 3600000
         },
         "x-ui": {},
         "type": "object",
         "properties": {
+          "view": {
+            "title": "View",
+            "description": "Flat drawings, or the same room with volume: light and shadows, the sun through the window and a camera that moves now and then. On few colours (ink) it is always drawn flat.",
+            "default": "2d",
+            "x-ui": {
+              "label": {
+                "en": "View",
+                "es": "Vista",
+                "de": "Ansicht",
+                "zh-Hant": "視角",
+                "zh-Hans": "视图"
+              },
+              "help": {
+                "en": "Flat drawings, or the same room with volume: light and shadows, the sun through the window and a camera that moves now and then. On few colours (ink) it is always drawn flat.",
+                "es": "Dibujos planos, o la misma habitación con volumen: luz y sombras, el sol por la ventana y una cámara que se mueve de vez en cuando. Con pocos colores (tinta) siempre se dibuja plana.",
+                "de": "Flache Zeichnungen oder dasselbe Zimmer mit Volumen: Licht und Schatten, die Sonne durchs Fenster und eine Kamera, die sich ab und zu bewegt. Bei wenigen Farben (Tinte) immer flach.",
+                "zh-Hant": "平面插畫，或同一個房間的立體版：有光影、從窗戶照進來的陽光，鏡頭還會不時移動。色彩較少時（墨水）一律以平面繪製。",
+                "zh-Hans": "平面插画，或同一个房间的立体版：有光影、从窗户照进来的阳光，镜头还会不时移动。颜色较少时（墨水）一律以平面绘制。"
+              },
+              "labels": {
+                "2d": {
+                  "en": "2D",
+                  "es": "2D",
+                  "de": "2D",
+                  "zh-Hant": "2D",
+                  "zh-Hans": "2D"
+                },
+                "3d": {
+                  "en": "3D",
+                  "es": "3D",
+                  "de": "3D",
+                  "zh-Hant": "3D",
+                  "zh-Hans": "3D"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "2d",
+              "3d"
+            ]
+          },
           "room": {
             "title": "Room",
             "description": "Indoors or out, each with its own window, lamp and floor.",
@@ -528,6 +575,154 @@
             },
             "type": "boolean"
           },
+          "window": {
+            "title": "The window faces",
+            "description": "Only in 3D. Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).",
+            "default": "auto",
+            "x-ui": {
+              "label": {
+                "en": "The window faces",
+                "es": "La ventana da al",
+                "de": "Das Fenster zeigt nach",
+                "zh-Hant": "窗戶朝向",
+                "zh-Hans": "窗户朝向"
+              },
+              "help": {
+                "en": "Only in 3D. Where the sun comes in from: by the real position of the sun at the place in Settings, the patch of light on the floor leans one way in the morning and the other in the afternoon. Automatic: towards the equator (south in the northern hemisphere).",
+                "es": "Solo en 3D. Por dónde entra el sol: con la posición real del sol en el lugar de Ajustes, la luz en el suelo se inclina hacia un lado por la mañana y hacia el otro por la tarde. Automático: hacia el ecuador (al sur en el hemisferio norte).",
+                "de": "Nur in 3D. Woher die Sonne hereinkommt: Nach dem echten Sonnenstand am Ort aus den Einstellungen neigt sich der Lichtfleck auf dem Boden morgens zur einen und nachmittags zur anderen Seite. Automatisch: zum Äquator hin (im Norden nach Süden).",
+                "zh-Hant": "僅限 3D。陽光從哪裡照進來：依照「設定」中地點的真實太陽位置，地板上的光斑早上斜向一邊，下午斜向另一邊。自動：朝向赤道（北半球朝南）。",
+                "zh-Hans": "仅限 3D。阳光从哪里照进来：按照“设置”中地点的真实太阳位置，地板上的光斑上午斜向一边，下午斜向另一边。自动：朝向赤道（北半球朝南）。"
+              },
+              "labels": {
+                "auto": {
+                  "en": "Automatic",
+                  "es": "Automático",
+                  "de": "Automatisch",
+                  "zh-Hant": "自動",
+                  "zh-Hans": "自动"
+                },
+                "n": {
+                  "en": "North",
+                  "es": "Norte",
+                  "de": "Norden",
+                  "zh-Hant": "北",
+                  "zh-Hans": "北"
+                },
+                "ne": {
+                  "en": "Northeast",
+                  "es": "Noreste",
+                  "de": "Nordosten",
+                  "zh-Hant": "東北",
+                  "zh-Hans": "东北"
+                },
+                "e": {
+                  "en": "East",
+                  "es": "Este",
+                  "de": "Osten",
+                  "zh-Hant": "東",
+                  "zh-Hans": "东"
+                },
+                "se": {
+                  "en": "Southeast",
+                  "es": "Sureste",
+                  "de": "Südosten",
+                  "zh-Hant": "東南",
+                  "zh-Hans": "东南"
+                },
+                "s": {
+                  "en": "South",
+                  "es": "Sur",
+                  "de": "Süden",
+                  "zh-Hant": "南",
+                  "zh-Hans": "南"
+                },
+                "sw": {
+                  "en": "Southwest",
+                  "es": "Suroeste",
+                  "de": "Südwesten",
+                  "zh-Hant": "西南",
+                  "zh-Hans": "西南"
+                },
+                "w": {
+                  "en": "West",
+                  "es": "Oeste",
+                  "de": "Westen",
+                  "zh-Hant": "西",
+                  "zh-Hans": "西"
+                },
+                "nw": {
+                  "en": "Northwest",
+                  "es": "Noroeste",
+                  "de": "Nordwesten",
+                  "zh-Hant": "西北",
+                  "zh-Hans": "西北"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "auto",
+              "n",
+              "ne",
+              "e",
+              "se",
+              "s",
+              "sw",
+              "w",
+              "nw"
+            ]
+          },
+          "camera": {
+            "title": "Camera moves",
+            "description": "Only in 3D. Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still.",
+            "default": "rare",
+            "x-ui": {
+              "label": {
+                "en": "Camera moves",
+                "es": "Movimientos de cámara",
+                "de": "Kamerafahrten",
+                "zh-Hant": "鏡頭移動",
+                "zh-Hans": "镜头移动"
+              },
+              "help": {
+                "en": "Only in 3D. Now and then the camera swings slowly round the room and comes back, to show its depth. Off: it stays still.",
+                "es": "Solo en 3D. De vez en cuando la cámara gira despacio por la habitación y vuelve, para que se vea su fondo. Apagado: se queda quieta.",
+                "de": "Nur in 3D. Ab und zu schwenkt die Kamera langsam durch das Zimmer und kehrt zurück, damit man seine Tiefe sieht. Aus: Sie bleibt stehen.",
+                "zh-Hant": "僅限 3D。鏡頭偶爾會緩緩繞房間轉一圈再回來，顯出房間的縱深。關閉：鏡頭保持不動。",
+                "zh-Hans": "仅限 3D。镜头偶尔会缓缓绕房间转一圈再回来，显出房间的纵深。关闭：镜头保持不动。"
+              },
+              "labels": {
+                "off": {
+                  "en": "Off",
+                  "es": "Apagado",
+                  "de": "Aus",
+                  "zh-Hant": "關閉",
+                  "zh-Hans": "关闭"
+                },
+                "rare": {
+                  "en": "About every half hour",
+                  "es": "Cada media hora o así",
+                  "de": "Etwa jede halbe Stunde",
+                  "zh-Hant": "大約每半小時",
+                  "zh-Hans": "大约每半小时"
+                },
+                "often": {
+                  "en": "About every ten minutes",
+                  "es": "Cada diez minutos o así",
+                  "de": "Etwa alle zehn Minuten",
+                  "zh-Hant": "大約每十分鐘",
+                  "zh-Hans": "大约每十分钟"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "off",
+              "rare",
+              "often"
+            ]
+          },
           "swapSidesMs": {
             "title": "Swap sides every",
             "default": 3600000,
@@ -583,6 +778,28 @@
         "de": "Katzenzimmer",
         "zh-Hant": "貓咪房間",
         "zh-Hans": "猫咪房间"
+      },
+      "icon": "cat",
+      "widgets": [
+        "cats/room",
+        "weather/forecast",
+        "mirror/countdown",
+        "mirror/onthisday",
+        "usage/rail"
+      ],
+      "layouts": [
+        "wide",
+        "square"
+      ]
+    },
+    {
+      "id": "room3d",
+      "name": {
+        "en": "Cats room in 3D",
+        "es": "Habitación de gatos en 3D",
+        "de": "Katzenzimmer in 3D",
+        "zh-Hant": "3D 貓咪房間",
+        "zh-Hans": "3D 猫咪房间"
       },
       "icon": "cat",
       "widgets": [
