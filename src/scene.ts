@@ -26,12 +26,13 @@ import { DURATION, LONG_MEETING_MS, WINDY_KMH, branchOf, ease, isRain, isSnow, i
 import { drawBuildBehind, drawBuildFront, planBuild } from './lego.ts';
 import { propTextsFor, usePropTexts } from './prop-texts.ts';
 import { COND, MONO, MONO_BOLD } from './fonts.ts';
-import { type Actor, DESIGN_H, MARGIN, RIGHT_ZONE, type ColumnSide, type LayoutConfig, type SceneLayout, SILL, floorAt, heightOf, layoutScene, placeTags, tagText } from './layout.ts';
+import { type Actor, DESIGN_H, MARGIN, RIGHT_ZONE, HORIZON, type ColumnSide, type LayoutConfig, type Perch, type SceneLayout, SILL, floorAt, heightOf, layoutScene, placeTags, tagText } from './layout.ts';
 import { ABANDONED_MS, nightOwl, partyTime, spookyDay } from './moments.ts';
 import { type X, ellipse, hashString, linear, radial, rng } from './paint.ts';
 import { type Beat, drawDuel, duration, runningCat, shortDuel } from './duel.ts';
 import { type Spot, birthdayCake, blueprint, boxPile, boxWall, branchHat, butterfly, cards, catBook, catapult, cherryPick, chemistry, cobweb, cocoa, coffee, confetti, crane, crown, deployDrone, delivery, deskDuck, devilHorns, droneShow, droneSwarm, fallingBox, fallingLeaves, fish, hardHat, highFive, juggling, kittens, labGoggles, lampGrip, legoMerge, legoTower, lgtmStamp, magnifier, meetingDoor, mugPush, paperPress, papers, partyHat, pilotDrone, piggy, pointAtYou, popcorn, portal, postIts, remoteDesk, royalty, rubberDuck, sageGlasses, slipper, spaghetti, speedLines, steamroller, strawHat, tangle, tie, typing, wand, weekendBreak, windPapers, windowDrops, wizardHat, woolHat, yarn } from './props.ts';
 import { type RoomName, type Sky, WINDOW, beachWave, clockPos, daylight, lampX, paintRoom, penguinCrossing, resolveRoom, skyKey, spaceHelmet, squirrelRun, tumbleweed, wallClock } from './room.ts';
+import { idleThing, paintTower } from './tower.ts';
 import type { ShelfView } from './shelf.ts';
 import type { SessionView } from './types.ts';
 import type { Words } from './words.ts';
@@ -175,11 +176,12 @@ const gestureSprites = new Lru<Sprite>(24);
 // The still pieces of the cats being animated (see layers.ts): a gesture's frames reuse them.
 const layers = new Lru<Layer>(16);
 const rooms = new Lru<Canvas>(4);
+const towers = new Lru<Canvas>(3);
 const vignettes = new Lru<Canvas>(4);
 
 /** For the tests: forget every cat and room painted, as a new thread would start. */
 export function forgetCaches(): void {
-  for (const c of [sprites, gestureSprites, layers, rooms, vignettes] as Lru<unknown>[]) c.clear();
+  for (const c of [sprites, gestureSprites, layers, rooms, towers, vignettes] as Lru<unknown>[]) c.clear();
 }
 
 let layered = true;
@@ -197,6 +199,7 @@ export function cacheStats(): { sprites: number; rooms: number; paints: number; 
   for (const v of gestureSprites.values()) bytes += px(v.canvas);
   for (const v of layers.values()) bytes += px(v.canvas);
   for (const v of rooms.values()) bytes += px(v);
+  for (const v of towers.values()) bytes += px(v);
   for (const v of vignettes.values()) bytes += px(v);
   return { sprites: sprites.size, rooms: rooms.size, paints: sprites.misses, roomPaints: rooms.misses, gesturePaints: gestureSprites.misses, layers: layers.size, layerPaints: layers.misses, bytes };
 }
@@ -435,18 +438,20 @@ function tag(c: X, x: number, y: number, name: string, time: string, col: string
   c.restore();
 }
 
-function bubble(c: X, x: number, y: number, t: string, size: number): void {
+/** A speech bubble; `right`: where the screen ends (it moves over its cat, its tail stays). */
+function bubble(c: X, x0: number, y: number, t: string, size: number, right: number): void {
   const font = `bold ${size}px ${MONO_BOLD}`;
   c.font = font;
   const w = c.measureText(t).width + size * 1.2, h = size * 1.7;
+  const x = Math.min(x0, Math.max(right - w, x0 - w * 0.5)), tail = x0 - x;
   c.fillStyle = 'rgba(255,255,255,0.95)';
   c.beginPath();
   c.roundRect(x, y, w, h, h / 2);
   c.fill();
   c.beginPath();
-  c.moveTo(x + w * 0.25, y + h - 2);
-  c.lineTo(x + w * 0.18, y + h + size * 0.6);
-  c.lineTo(x + w * 0.38, y + h - 2);
+  c.moveTo(x + tail + w * 0.25, y + h - 2);
+  c.lineTo(x + tail + w * 0.18, y + h + size * 0.6);
+  c.lineTo(x + tail + w * 0.38, y + h - 2);
   c.fill();
   text(c, t, x + size * 0.6, y + size * 1.22, font, '#1E2230');
 }
@@ -529,13 +534,15 @@ const HAT_COLORS = ['#FF5C8A', '#4DA3FF', '#FFD34D', '#39D98A', '#C58BFF'];
 
 type TagSpot = { name: string; time: string; size: number; y: number; x: number; w: number; h: number };
 
-function computeTags(ctx: X, L: SceneLayout, now: number, words: Words): Map<Actor, TagSpot> {
+function computeTags(ctx: X, L: SceneLayout, now: number, words: Words, v: RoomView): Map<Actor, TagSpot> {
+  // A tall room on a small panel is painted small: its names, no smaller than they can be read.
+  const larger = v.up ? Math.max(1, 0.8 / v.k) : 1;
   const wants = L.actors
     .filter((a) => a.pose !== 'cartel')
     .sort((a, b) => a.z - b.z)
     .map((a) => {
       const { name, time } = tagText(a, now, words);
-      const size = Math.max(14, Math.round(20 * (1 - a.z * 0.3)));
+      const size = Math.round(Math.max(14, Math.round(20 * (1 - a.z * 0.3))) * larger);
       const below = a.pose === 'corazon' ? 64 * a.scale : 4;
       const y = a.sill ? a.floorY + 6 : Math.min(DESIGN_H - size * 1.7, a.floorY + below);
       const { w, h } = tagSize(ctx, name, time, size);
@@ -572,18 +579,43 @@ export interface RoomView {
   RW: number;
   /** Where the visible part starts in the room, in design units. */
   x0: number;
+  /** A tall room: how much more there is over it (see tower.ts), in design units; and its share of the screen, in pixels. */
+  up: number;
+  oy: number;
+  /** The room's own height, in pixels: all of the screen, but in a tall one. */
+  h0: number;
+}
+
+/** How wide a tall room is seen, in design units: as on a bar, less on small screens, square ones and upright ones. */
+const TALL_W = 1700, SQUARE_W = 1200, UPRIGHT_W = 620, TALL_MIN_K = 0.6, UPRIGHT_MAX_K = 1.1;
+/** Taller by less than this, it isn't worth it: the cats, larger. */
+const TALL_MIN_UP = 200;
+
+/** Pixels per design unit: the room as tall as the screen, or smaller, with more of it upwards. */
+function zoomFor(width: number, height: number): number {
+  const k = height / DESIGN_H;
+  // A stretch of a bar is still a bar.
+  if (k < 1.1 && width >= height * 2) return k;
+  let q = Math.max(width / TALL_W, TALL_MIN_K);
+  if (width < height * 1.3) q = Math.max(q, width / SQUARE_W);
+  if (height > width * 1.3) q = Math.max(q, Math.min(width / UPRIGHT_W, UPRIGHT_MAX_K));
+  // The room, a whole number of pixels high.
+  q = Math.round(q * DESIGN_H) / DESIGN_H;
+  return height / q - DESIGN_H >= TALL_MIN_UP ? q : k;
 }
 
 export function roomView(width: number, height: number): RoomView {
-  const k = height / DESIGN_H;
+  const k = zoomFor(width, height);
+  const h0 = Math.round(k * DESIGN_H), oy = height - h0, up = oy / k;
+  const tall = { up, oy, h0 };
   const W = width / k;
   const RW = Math.max(W, MIN_ROOM_W);
-  if (RW <= W) return { k, W, RW, x0: 0 };
+  if (RW <= W) return { k, W, RW, x0: 0, ...tall };
   // A crop keeps the wall clock whole (it tells the time) and the window sill
   // (a cat sleeps there); what goes first is the shelf on the left.
   const clockRight = clockPos(RW).x + 70;
   const x0 = Math.max(0, Math.min(clockRight - W, RW - W, SILL.x - 80));
-  return { k, W, RW, x0 };
+  return { k, W, RW, x0, ...tall };
 }
 
 /** What goes on around the cats and decides some gestures (see anim.ts). */
@@ -608,14 +640,14 @@ export function surroundings(input: Pick<SceneInput, 'sessions' | 'now' | 'weath
 /** The cast of the scene, without painting (tests, the duel). */
 export function sceneLayout(input: Pick<SceneInput, 'sessions' | 'now' | 'width' | 'height' | 'options'>): SceneLayout {
   const v = roomView(input.width, input.height);
-  return layoutScene(input.sessions, input.now, layoutConfig(input.options), v.W, columnWidth(input.options), v.x0);
+  return layoutScene(input.sessions, input.now, layoutConfig(input.options), v.W, columnWidth(input.options), v.x0, v.up);
 }
 
 /** Where the tags land, for the tests: rectangles in design units. */
 export function sceneTagRects(input: SceneInput): { x0: number; x1: number; y0: number; y1: number; name: string; fits: boolean }[] {
   const L = sceneLayout(input);
   const ctx = createCanvas(1, 1).getContext('2d');
-  return [...computeTags(ctx, L, input.now, input.words).values()].map((t) => ({
+  return [...computeTags(ctx, L, input.now, input.words, roomView(input.width, input.height)).values()].map((t) => ({
     x0: t.x - t.w / 2, x1: t.x + t.w / 2, y0: t.y, y1: t.y + t.h, name: t.name,
     fits: tagSize(ctx, t.name, t.time, t.size).w <= t.w + 0.5,
   }));
@@ -647,6 +679,23 @@ export function roomCanvas(v: RoomView, height: number, sky: Sky, room: RoomName
 /** Paints the room of view `v` on `ctx`, cropped to the visible part. */
 export function drawRoom(ctx: X, v: RoomView, height: number, sky: Sky, room: RoomName, words: Words): void {
   ctx.drawImage(roomCanvas(v, height, sky, room, words), Math.round(-v.x0 * v.k), 0);
+}
+
+/** A tall room's wall over the room and its cat trees, cached as the room is; painted a little wider than what is seen (the 3D camera moves). */
+export function drawTower(ctx: X, v: RoomView, sky: Sky, room: RoomName, perches: readonly Perch[]): void {
+  const side = 160, w = Math.ceil((v.W + side * 2) * v.k), h = v.oy + Math.ceil((HORIZON + 14) * v.k);
+  const key = `${w}x${h}|${v.k}|${v.x0}|${room}|${skyKey(sky)}|${perches.length ? `${perches[0]!.x},${perches.length}` : ''}`;
+  const c = towers.get(key, () => {
+    const kept = loadCanvas(`tower|${key}`, w, h);
+    if (kept) return kept;
+    const t = createCanvas(w, h), g = t.getContext('2d');
+    g.setTransform(v.k, 0, 0, v.k, (side - v.x0) * v.k, v.oy);
+    paintTower(g, v.x0 - side, v.x0 + v.W + side, v.RW, v.up, sky, room, perches);
+    const flat = flatten(t);
+    saveCanvas(`tower|${key}`, flat);
+    return flat;
+  });
+  ctx.drawImage(c, v.x0 - side, -v.up, w / v.k, h / v.k);
 }
 
 // ---------- Frame ----------
@@ -710,27 +759,27 @@ export function paintScene(ctx: X, x0: number, y0: number, input: SceneInput): v
 
 function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
   const { width, height, now, words, options } = input;
+  const v = roomView(width, height);
   // The little texts painted by the props speak the panel's language.
   usePropTexts(propTextsFor(words.lang));
   // Every absolute transform of the scene goes through here: on `ctx`'s own
-  // one, moved to (x0, y0).
+  // one, moved to (x0, y0); in a tall room, down to where the room itself starts.
   const B = ctx.getTransform();
   const setT = (a: number, b: number, c: number, d: number, e: number, f: number) => {
-    const E = e + x0, F = f + y0;
+    const E = e + x0, F = f + y0 + v.oy;
     ctx.setTransform(B.a * a + B.c * b, B.b * a + B.d * b, B.a * c + B.c * d, B.b * c + B.d * d, B.a * E + B.c * F + B.e, B.b * E + B.d * F + B.f);
   };
   ctx.save();
   resetState(ctx);
   setT(1, 0, 0, 1, 0, 0);
   ctx.beginPath();
-  ctx.rect(0, 0, width, height);
+  ctx.rect(0, -v.oy, width, height);
   ctx.clip();
 
   ctx.fillStyle = BG;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(0, -v.oy, width, height);
 
-  const v = roomView(width, height);
-  const { k, RW } = v;
+  const { k, RW } = v, edge = v.x0 + v.W - 10;
   // Design units → canvas pixels, and the same for x alone (sprites are drawn unscaled).
   const toDesign = () => setT(k, 0, 0, k, -v.x0 * k, 0);
   const px = (x: number) => (x - v.x0) * k;
@@ -740,8 +789,8 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
   const sky = skyOf(now, weather, input.sun);
   const theme = resolveRoom(options.room, now, options.rooms);
   const inSpace = theme === 'espacio';
-  if (painter) painter.room(ctx, v, height, sky, theme, words);
-  else drawRoom(ctx, v, height, sky, theme, words);
+  if (painter) painter.room(ctx, v, v.h0, sky, theme, words);
+  else drawRoom(ctx, v, v.h0, sky, theme, words);
 
   toDesign();
   // What hangs on the back wall or stands against it follows the wall when the camera moves (3D).
@@ -749,6 +798,11 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
   if (wallT) {
     ctx.save();
     ctx.transform(...wallT);
+  }
+  const L = layoutScene(input.sessions, now, layoutConfig(options), v.W, columnWidth(options), v.x0, v.up);
+  if (v.up) {
+    drawTower(ctx, v, sky, theme, L.perches);
+    L.perches.forEach((p, i) => L.actors.some((a) => a.perch === p) || idleThing(ctx, p, i, sky));
   }
   const cp = clockPos(RW);
   wallClock(ctx, cp.x, cp.y, cp.r, d);
@@ -760,7 +814,6 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
     ctx.fill();
     text(ctx, `${Math.round(weather.temp)}°`, 828, 64, `bold 17px ${MONO_BOLD}`, '#FFD08A', 'center');
   }
-  const L = layoutScene(input.sessions, now, layoutConfig(options), v.W, columnWidth(options), v.x0);
   // The cabinet stands behind everyone, far from the clock, and moves aside if the strip reaches it.
   drawCabinet(ctx, Math.min(RW - RIGHT_ZONE - SHELF_W - 230, L.zone.hi - SHELF_W - 30), floorAt(1), input.shelf ?? null, lightLevel(sky) === 0, words, input.trophies ?? []);
   const party = partyTime(now);
@@ -785,7 +838,7 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
 
   // Placas: se reparten antes de pintar nada, de la más cercana a la más
   // lejana, para que no se pisen (ver placeTags).
-  const tagInfo = computeTags(ctx, L, now, words);
+  const tagInfo = computeTags(ctx, L, now, words, v);
 
   // Gatos, de atrás adelante, con su placa en el suelo y sus textos encima.
   const anim = input.anim ?? null;
@@ -800,7 +853,7 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
   if (live?.kind === 'duelo') {
     setT(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = `rgba(8,10,20,${0.32 * Math.min(1, Math.sin(Math.PI * live.t) * 3)})`;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, -v.oy, width, height);
     toDesign();
   }
   // Reunión larga: todos al centro, en corro alrededor de un plano, y vuelta.
@@ -898,7 +951,7 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
       tag(ctx, t.x, t.y, t.name, t.time, toneColor(a), t.size, 1 - a.z * 0.25, t.w);
       drawBuildFront(ctx, plan, g.t);
       const top = vy - (heightOf(a) / a.scale) * vs;
-      bubble(ctx, vx + 70 * vs, top - 40 * vs, words.goOn, Math.round(26 * vs + 6));
+      bubble(ctx, vx + 70 * vs, top - 40 * vs, words.goOn, Math.round(26 * vs + 6), edge);
       continue;
     }
     if (g?.kind === 'carrera' && a.pose === 'portatil') {
@@ -1132,7 +1185,7 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
     if (a === walled) boxWall(ctx, vx, vy, sc);
     if (abandoned) cobweb(ctx, vx, vy, sc);
     const top = vy - (heightOf(a) / a.scale) * vs;
-    if (a.pose === 'sentado') bubble(ctx, vx + 70 * sc, top - 40 * sc, words.goOn, Math.round(26 * sc + 6));
+    if (a.pose === 'sentado') bubble(ctx, vx + 70 * sc, top - 40 * sc, words.goOn, Math.round(26 * sc + 6), edge);
     if (a.pose === 'caja' && spooky) {
       if (buu > 0.3) outlined(ctx, words.boo, vx + 90 * sc, top - 40 * sc - buu * 40 * sc, Math.round(40 * sc + 6), '#E8F0FF');
     } else if (a.pose === 'caja') {
@@ -1234,11 +1287,16 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
       outlined(ctx, words.hiss, vx + 200 * sc, vy - 300 * sc, Math.round(34 * sc + 4), '#FFFFFF');
     }
   }
-  if (live?.kind === 'confeti') confetti(ctx, RW, DESIGN_H, live.t);
+  if (live?.kind === 'confeti') {
+    ctx.save();
+    ctx.translate(0, -v.up);
+    confetti(ctx, RW, DESIGN_H + v.up, live.t);
+    ctx.restore();
+  }
   if (live?.kind === 'trueno' && live.t < 0.4) {
     setT(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = `rgba(235,240,255,${0.55 * (1 - live.t / 0.4)})`;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, -v.oy, width, height);
     toDesign();
     outlined(ctx, words.thunder, WINDOW.x + WINDOW.w / 2, WINDOW.y - 10, 40, '#FFFFFF');
   }
@@ -1260,7 +1318,7 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
   if (duelFlash > 0) {
     setT(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = `rgba(235,240,255,${duelFlash * 0.4})`;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, -v.oy, width, height);
     toDesign();
   }
   if (L.overflow.length) {
@@ -1269,6 +1327,6 @@ function paintFrame(ctx: X, x0: number, y0: number, input: SceneInput): void {
 
   // Vignette: slightly darker corners keep the eye on the scene.
   setT(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(vignette(width, height), 0, 0);
+  ctx.drawImage(vignette(width, height), 0, -v.oy);
   ctx.restore();
 }

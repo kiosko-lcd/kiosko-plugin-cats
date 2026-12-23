@@ -44,7 +44,7 @@ function skyKeys(rise: number, set: number): [number, string, string][] {
   ];
 }
 
-function skyAt(s: Sky): [string, string] {
+export function skyAt(s: Sky): [string, string] {
   const SKY = skyKeys(riseOf(s), setOf(s));
   const h = s.hour;
   let i = 0;
@@ -58,6 +58,9 @@ function skyAt(s: Sky): [string, string] {
 export function daylight(hour: number, rise = RISE, set = SET): number {
   return clamp(Math.min(smooth(rise - 0.8, rise + 1.2, hour), 1 - smooth(set - 1.0, set + 0.8, hour)));
 }
+
+/** The daylight of a sky. */
+export const daylightOf = (s: Sky): number => daylight(s.hour, riseOf(s), setOf(s));
 
 /** Background cache key: the sky changes slowly, in 10-minute steps. */
 export function skyKey(s: Sky): string {
@@ -248,6 +251,9 @@ function windowScene(c: X, s: Sky, x: number, y: number, w: number, h: number, v
   }
   c.restore();
 }
+
+/** The city's sky through another window (see tower.ts). */
+export const paintWindow = (c: X, s: Sky, x: number, y: number, w: number, h: number): void => windowScene(c, s, x, y, w, h);
 
 /** What is seen in the distance: the city, the sea, or the landscape of the outdoor rooms. */
 type View = 'ciudad' | 'mar' | 'hielo' | 'dunas' | 'bosque';

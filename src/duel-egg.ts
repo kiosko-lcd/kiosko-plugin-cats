@@ -8,9 +8,9 @@ import type { SunTimes, Weather } from '@loksly/weather-astro';
 import { COATS, COAT_NAMES, collarFor } from './cat.ts';
 import { COND, MONO_BOLD } from './fonts.ts';
 import { type Beat, drawDuel, duration, longDuel } from './duel.ts';
-import { DESIGN_H, layoutScene } from './layout.ts';
+import { DESIGN_H, layoutScene, perchesFor } from './layout.ts';
 import { resolveRoom } from './room.ts';
-import { drawRoom, roomView, skyOf } from './scene.ts';
+import { drawRoom, drawTower, roomView, skyOf } from './scene.ts';
 import { DEFAULT_ZOMBIE_MS, type SessionView } from './types.ts';
 import type { Words } from './words.ts';
 
@@ -82,14 +82,21 @@ export function drawDuelFrame(g: Graphics, o: DuelInput, time: number): void {
   const v = roomView(width, height);
   const { k, W } = v;
   g.setTransform(1, 0, 0, 1, 0, 0);
-  drawRoom(g, v, height, skyOf(o.now, o.weather, o.sun), resolveRoom(o.room, o.now, o.rooms), words);
+  const sky = skyOf(o.now, o.weather, o.sun), room = resolveRoom(o.room, o.now, o.rooms);
+  g.setTransform(1, 0, 0, 1, 0, v.oy);
+  drawRoom(g, v, v.h0, sky, room, words);
+  if (v.up) {
+    g.setTransform(k, 0, 0, k, -v.x0 * k, v.oy);
+    drawTower(g, v, sky, room, perchesFor(v.x0, v.x0 + v.W, v.up));
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = 'rgba(8,10,20,0.42)';
   g.fillRect(0, 0, width, height);
-  g.setTransform(k, 0, 0, k, 0, 0);
+  g.setTransform(k, 0, 0, k, 0, v.oy);
   const flash = drawDuel(g, plan.beats, time, W * 0.45, 446, 0.8, { coats: [coat(plan.coats[0]), coat(plan.coats[1])], collars: plan.collars }, 7);
   if (flash > 0) {
     g.fillStyle = `rgba(235,240,255,${flash * 0.4})`;
-    g.fillRect(0, 0, W, DESIGN_H);
+    g.fillRect(0, -v.up, W, DESIGN_H + v.up);
   }
   // Titles: who fights at the start, who won at the end.
   const title = (big: string, small: string, alpha: number) => {

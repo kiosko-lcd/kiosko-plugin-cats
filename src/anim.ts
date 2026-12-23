@@ -320,6 +320,15 @@ const FACING = new Set<ActorPose>(['sentado', 'cartel']);
 
 /** Gestures possible right now in the scene. */
 export function candidates(actors: Actor[], now: number, hot: boolean, around: Surroundings = {}): { id: string; kind: GestureKind }[] {
+  const up = new Set(actors.filter((a) => a.perch).flatMap((a) => a.records.map((r) => r.session_id)));
+  // Up a cat tree there is no floor to run along.
+  return allCandidates(actors, now, hot, around).filter((c) => !NEEDS_FLOOR.has(c.kind) || !c.id.split(/[+>]/).some((id) => up.has(id)));
+}
+
+/** Gestures that cross the room, or that need floor around: not for who is up a cat tree. */
+const NEEDS_FLOOR = new Set<GestureKind>(['carrera', 'viento', 'portal', 'lgtm', 'reparto', 'contenedor', 'chancla', 'dron', 'enjambre', 'piloto', 'catapulta', 'apisonadora', 'corbata', 'montaje', 'fuegos', 'distrae', 'gatitos', 'gotas']);
+
+function allCandidates(actors: Actor[], now: number, hot: boolean, around: Surroundings): { id: string; kind: GestureKind }[] {
   // With nobody in front, not a single gesture: saves frames and the waiting ones doze.
   if (around.away) return [];
   const out: { id: string; kind: GestureKind }[] = [];
