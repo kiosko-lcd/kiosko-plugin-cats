@@ -20,6 +20,7 @@ import { basename } from 'node:path';
 import { claims } from '@loksly/agent-sessions';
 import type { SessionView, SessionState } from './types.ts';
 import type { Words } from './words.ts';
+import { hashString } from './paint.ts';
 import { COAT_NAMES, EXTENT, HEIGHT, coatFor } from './cat.ts';
 
 /** What the layout needs from the widget options (the old global config). */
@@ -93,9 +94,63 @@ export interface Actor {
   file?: string;
   /** Sleeps on the window sill, off the floor. */
   sill?: boolean;
+  /** Up on a platform of a cat tree (a tall room): off the floor too (`sill`). */
+  perch?: Perch;
+}
+
+/** A platform of a cat tree, in a tall room (see tower.ts). */
+export interface Perch {
+  /** The middle of the platform, and where one stands on it. */
+  x: number;
+  y: number;
+  /** Half its width. */
+  half: number;
+  /** Where its trunk stands. */
+  post: number;
+}
+
+/** Where the trunks may stand: between the room's furniture, the window, the lamp and the clock. */
+const POSTS = [505, 920, 1200, 1440, 1660, 1900, 2140];
+const PERCH_HALF = 92;
+/** From the trunk to the middle of the platform. */
+const REACH = 72;
+/** A platform's room upwards: a cat with its bubble, and the name of who is over it. */
+const ROW = 176;
+/** Over the lowest platform. */
+const PERCH_LOW = -14;
+/** What a cat takes up on the highest one, under the ceiling. */
+const HEADROOM = 146;
+export const PERCH_SCALE = 0.45;
+
+/** The platforms of a room `up` taller than the bar's, between `lo` and `hi`: from the lowest row up. */
+export function perchesFor(lo: number, hi: number, up: number): Perch[] {
+  if (up <= HEADROOM + 20) return [];
+  const rows = 1 + Math.floor((up + PERCH_LOW - HEADROOM) / ROW);
+  // The rows share what is left over.
+  const gap = rows > 1 ? (up + PERCH_LOW - HEADROOM) / (rows - 1) : 0;
+  const step = Math.min(gap, ROW * 1.25);
+  const out: Perch[] = [];
+  for (let r = 0; r < rows; r++) {
+    const y = Math.round(PERCH_LOW - r * step);
+    let end = lo;
+    POSTS.forEach((post, i) => {
+      const first = (r + i) % 2 ? 1 : -1;
+      // To one side and the other, floor after floor; to the one that fits, at the edges.
+      for (const side of [first, -first]) {
+        const x = post + side * REACH;
+        if (x - PERCH_HALF < end + 6 || x + PERCH_HALF > hi - 6) continue;
+        out.push({ x, y, half: PERCH_HALF, post });
+        end = x + PERCH_HALF;
+        break;
+      }
+    });
+  }
+  return out;
 }
 
 export interface SceneLayout {
+  /** The platforms of the cat trees, taken or not (none in a room as tall as the bar's). */
+  perches: Perch[];
   actors: Actor[];
   /** What does not fit; summarized in a "+N" plate. */
   overflow: SessionView[];
@@ -197,12 +252,15 @@ function byUrgency(a: Actor, b: Actor): number {
   return RANK[b.pose] - RANK[a.pose] || a.records[0]!.since - b.records[0]!.since;
 }
 
+/** Who goes up the cat trees of a tall room. */
+const CLIMBERS = new Set<Pose>(['portatil', 'corazon', 'schrodinger', 'dormido']);
+
 /**
  * `designW` is the visible width of the floor, in design units, starting at
  * `x0` (a narrow tile shows a crop of a wider room, see `roomView` in
- * scene.ts).
+ * scene.ts); `up`, how much taller the room is than the bar's.
  */
-export function layoutScene(sessions: SessionView[], now: number, cfg: LayoutConfig, designW: number, colW = RIGHT_ZONE, x0 = 0): SceneLayout {
+export function layoutScene(sessions: SessionView[], now: number, cfg: LayoutConfig, designW: number, colW = RIGHT_ZONE, x0 = 0, up = 0): SceneLayout {
   const meetings = sessions.filter((r) => r.startsAt !== undefined);
   const real = sessions.filter((r) => r.startsAt === undefined);
   const actors: Actor[] = [];
@@ -277,12 +335,28 @@ export function layoutScene(sessions: SessionView[], now: number, cfg: LayoutCon
   const zone = { ...z0, x: z0.x + x0, lo: z0.lo + x0, hi: z0.hi + x0 };
   const left = zone.lo + MARGIN;
   const right = zone.hi - MARGIN;
+  const perches = perchesFor(zone.lo, zone.hi, up), taken = new Set<number>();
+  /** Up a cat tree, each to its own platform while there are free ones; false when there are none. */
+  const climb = (a: Actor): boolean => {
+    if (taken.size >= perches.length) return false;
+    // Who waits for you, as low as it can be; the rest, anywhere, always the same place.
+    let i = a.records.some(claims) ? 0 : hashString(a.records[0]!.session_id) % perches.length;
+    while (taken.has(i)) i = (i + 1) % perches.length;
+    taken.add(i);
+    const p = perches[i]!, [L, R] = EXTENT[a.pose]!, scale = Math.min(PERCH_SCALE, (p.half * 2) / (R - L));
+    Object.assign(a, { sill: true, perch: p, x: p.x - ((L + R) / 2) * scale, floorY: p.y, scale, z: 0.8 });
+    return true;
+  };
+  // In a tall room the ones at work or asleep are up the trees: the floor is for what is yours to see to.
+  for (const a of actors.filter((x) => !x.sill && CLIMBERS.has(x.pose)).sort((p, q) => (p.records[0]!.session_id < q.records[0]!.session_id ? -1 : 1))) climb(a);
   const floor = actors.filter((a) => !a.sill).sort(byUrgency);
   const overflow: SessionView[] = [];
   const fits = (list: Actor[], reserve: number) =>
     list.reduce((s, a) => s + width(a), 0) + GAP * Math.max(0, list.length - 1) <= right - left - reserve;
   while (floor.length > 1 && !fits(floor, overflow.length ? OVERFLOW_W : 0)) {
-    overflow.push(...floor.pop()!.records);
+    const last = floor.pop()!;
+    // No room on the floor: up a tree, if it isn't one that must be in front.
+    if (last.pose === 'cartel' || last.pose === 'bufido' || !climb(last)) overflow.push(...last.records);
   }
   if (floor.length === 1 && !fits(floor, 0)) {
     // A single pose wider than the floor (tiny panel): it shrinks.
@@ -306,7 +380,7 @@ export function layoutScene(sessions: SessionView[], now: number, cfg: LayoutCon
     return a.x + L * a.scale < spot.x + 70 && a.x + R * a.scale > spot.x - 70 && a.floorY - HEIGHT[a.pose]! * a.scale < spot.y;
   };
   // With the column on the left, the shelf up top ends up under the card: it stays on the window.
-  for (const a of actors.filter((x) => x.sill)) {
+  for (const a of actors.filter((x) => x.sill && !x.perch)) {
     if (zone.side === 'izquierda' && colW > 0) continue;
     // Nor when the shelf is out of the visible crop.
     if (SHELF_TOP.x - 80 < zone.lo) continue;
@@ -319,6 +393,7 @@ export function layoutScene(sessions: SessionView[], now: number, cfg: LayoutCon
   return {
     // Back to front: that is how they are painted, and the near ones cover the far ones.
     actors: placed.sort((a, b) => b.z - a.z),
+    perches,
     overflow: real.filter((r) => !shown.has(r.session_id)),
     meetings,
     floor: { left, right },

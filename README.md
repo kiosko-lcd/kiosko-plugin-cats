@@ -82,6 +82,26 @@ Not here yet: the console game (needs the platformer of the agents plugin),
 the fireman (the heat tower is another tile), the week's LEGO trophies on the
 cabinet and the reactions to RAM, quota and network.
 
+### Tall screens: the cat trees
+
+A room is as long as a bar. On anything taller (a monitor, Full HD or 4K, a
+square panel, one hung upright) the cats and everything else stay big, and
+the room grows **up**: a high wall with more windows (outdoors, more sky) and
+cat trees that reach the top. Cats like it high up: the ones at work take
+their laptop to a platform, the ones asleep curl up on another, and with many
+sessions the ones that no longer fit on the floor climb too instead of being
+left out. What needs you never climbs: it stays in front, on the floor.
+
+![Cats room on a monitor](docs/tall.webp)
+
+Each room has its own: sisal posts indoors, palms on the beach, trees in the
+forest, ice in Antarctica, rock in the desert, asteroids in space. In 2D and
+in 3D, with the gestures, the camera and the duel. On a bar nothing changes.
+
+| | |
+|---|---|
+| ![The forest, square](docs/tall-square.webp) | ![In 3D, at night](docs/tall-3d.webp) |
+
 ### The room in 3D — `view: 3d`
 
 The room has two views, chosen per tile with the option `view` (in the
@@ -151,7 +171,7 @@ The light changes slowly: it is drawn again when the sun has moved 2°
 1920×462; the cats in it, when it has moved 6°, about 150 ms), never in a
 still frame.
 
-Sizes: from 160×160 up, in either view. On a narrow panel it shows the cat
+Sizes: from 160×160 up, in either view. On a small narrow panel it shows the cat
 that matters and counts the rest, as the 2D room does when cropped. On a
 few-colour theme (`ink`) the light has nothing to say: it paints the 2D
 drawings instead. The options `window` and `camera` count only in 3D. The
@@ -176,7 +196,8 @@ The 3D room's pictures and clip (`docs/room3d*`), with the sample data:
 `node --conditions=source scripts/screenshots.ts` (see its header). End to end
 with your real sessions in a sandboxed Kiosko, read only (the frames it saves
 hold your project names: keep them private):
-`scripts/e2e-sandbox.sh <kiosko checkout> <port>`.
+`scripts/e2e-sandbox.sh <kiosko checkout> <port>`. The room at the shapes
+screens have, side by side: `node --conditions=source scripts/sizes.ts <folder> [2d|3d] [room] [WxH…]`.
 
 Working on Kiosko and its plugins together: clone them side by side
 (`kiosko/` and `kiosko-plugins/kiosko-plugin-cats/`) and run `npm install` in

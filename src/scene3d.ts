@@ -18,7 +18,7 @@
 import type { Canvas } from '@kiosko/sdk';
 import { createCanvas } from './canvas.ts';
 import { COATS, boxFront, collarFor } from './cat.ts';
-import { type Actor, DESIGN_H, HORIZON } from './layout.ts';
+import { type Actor, DESIGN_H, HORIZON, SILL } from './layout.ts';
 import { flatten } from './layers.ts';
 import { type X, hashString } from './paint.ts';
 import { THEMES, WINDOW, type RoomName, type Sky, clockPos, daylight, lampX, paintRoom, rugColors, skyKey } from './room.ts';
@@ -596,7 +596,7 @@ export function paintMoved(ctx: X, st: Stage, v: RoomView, k: number, cam: Camer
   const wallBottom = room === 'espacio' ? H : horizon;
   const wa: [number, number][] = [[0, 0], [W, 0], [0, wallBottom]];
   ctx.save();
-  ctx.setTransform(...affine(wa, wa.map(([x, y]) => toFrame(toWorld(x, y, 'wall')))));
+  ctx.transform(...affine(wa, wa.map(([x, y]) => toFrame(toWorld(x, y, 'wall')))));
   ctx.drawImage(st.canvas, 0, 0, W, wallBottom + 1, 0, 0, W, wallBottom + 1);
   ctx.restore();
   if (room !== 'espacio') {
@@ -609,7 +609,7 @@ export function paintMoved(ctx: X, st: Stage, v: RoomView, k: number, cam: Camer
       const ym = Math.max(horizon + 0.5, y0);
       const a: [number, number][] = [[0, ym], [W, ym], [0, y1]];
       ctx.save();
-      ctx.setTransform(...affine(a, a.map(([x, y]) => toFrame(toWorld(x, y, 'floor')))));
+      ctx.transform(...affine(a, a.map(([x, y]) => toFrame(toWorld(x, y, 'floor')))));
       // One row over the next strip: no seams.
       ctx.drawImage(st.canvas, 0, y0, W, y1 - y0 + 1, 0, y0, W, y1 - y0 + 1);
       ctx.restore();
@@ -835,7 +835,7 @@ const fogOf = (a: Actor) => (a.sill ? 0.12 : (Math.round(a.z * 20) / 20) * 0.22)
  */
 export function painter3d(width: number, height: number, camera: CameraMove | null = null, window: WindowPlace | null = null): Painter {
   const v = roomView(width, height);
-  const k = height / DESIGN_H;
+  const k = v.k;
   const moved = camera && camera.t > 0 && camera.t < 1 ? camera : null;
   const rest = cameraFor(v, k, null);
   // The window's light of this frame (set when the room is painted, before the cats), and its patch on the floor.
@@ -851,7 +851,8 @@ export function painter3d(width: number, height: number, camera: CameraMove | nu
     const b = beamOn(a);
     return (still ? sprites : moving).get(b ? `${key}|${b.catKey}` : key, () => renderActor(rest, v, a, spec, level, fogOf(a), { ...(layer ? { layer: b ? `${layer.key}|${b.catKey}` : layer.key, rest: layer.spec } : {}), beam: b }));
   };
-  const where = (a: Actor) => `${a.x.toFixed(1)},${a.floorY.toFixed(1)},${a.scale.toFixed(3)},${a.sill ? 1 : 0}`;
+  // The screen's size too: the same cat at the same spot is another picture on a larger one.
+  const where = (a: Actor) => `${width}x${height},${a.x.toFixed(1)},${a.floorY.toFixed(1)},${a.scale.toFixed(3)},${a.sill ? 1 : 0}`;
   const p: Painter = {
     floorShadow: false,
     room(ctx: X, rv: RoomView, h: number, sky: Sky, room: RoomName, words: Words) {
@@ -871,6 +872,8 @@ export function painter3d(width: number, height: number, camera: CameraMove | nu
       paintMoved(ctx, st, v, k, cameraFor(v, k, moved), room);
     },
     sprite(a, _k, pose, light, flavor, words, variant) {
+      // Up a cat tree: seen from its own height, not from the floor.
+      if (a.perch) a = { ...a, x: v.x0 + v.W / 2, floorY: SILL.y };
       const spec = specOf(a, pose, flavor, words, variant);
       const still = !pose || !(pose.lid || pose.swing || pose.yawn || pose.ear);
       const drawing = [a.pose, a.coats.join(','), a.records.map((r) => `${r.provider}:${seedOf(r.session_id)}`).join(','), where(a), variant, flavor, words.fragile, light.level].join('|');
